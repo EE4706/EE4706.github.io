@@ -8,7 +8,7 @@
     --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
     --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
     color-scheme:light}
-  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  @media (prefers-color-scheme: light) and (min-width: 99999px){:root:not([data-theme=light]){
     --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
     --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
     color-scheme:dark}}
@@ -779,7 +779,7 @@ const $=id=>document.getElementById(id);
 const fx=(x,d)=>{const v=x.toFixed(d);return (/^-0\.?0*$/.test(v)?v.slice(1):v).replace('-','\u2212');};
 const redraws=[];
 function repaint(){redraws.forEach(f=>f());}
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',repaint);}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',repaint);}
 if(window.MutationObserver)new MutationObserver(repaint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 function seg(c,x1,y1,x2,y2,col,w,dash){c.save();c.strokeStyle=col;c.lineWidth=w||2;c.lineCap='round';if(dash)c.setLineDash(dash);c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.restore();}
 function arrow(c,x1,y1,x2,y2,col,w){const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,h=13;seg(c,x1,y1,x2-ux*h,y2-uy*h,col,w);

@@ -8,7 +8,7 @@
     --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
     --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
     color-scheme:light}
-  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  @media (prefers-color-scheme: light) and (min-width: 99999px){:root:not([data-theme=light]){
     --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
     --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
     color-scheme:dark}}
@@ -2182,7 +2182,7 @@ const DEG=180/Math.PI,TAU=2*Math.PI;
 const fx=(x,d)=>{const v=x.toFixed(d);return (/^-0\.?0*$/.test(v)?v.slice(1):v).replace('-','−');};
 const redraws=[];                                  // redraw everything when the colour theme changes
 function repaint(){redraws.forEach(f=>f());}
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',repaint);}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',repaint);}
 if(window.MutationObserver)new MutationObserver(repaint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /*CORE-BEGIN*/
@@ -2683,7 +2683,7 @@ function armLetters(ctx,pts,q,o){const fg=css('--fg'),PX=24,sub=['₁','₂','�
   ctx.restore();}
 
 const redraws=[];
-if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>redraws.forEach(f=>f()));
+if(window.matchMedia)matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)').addEventListener('change',()=>redraws.forEach(f=>f()));
 new MutationObserver(()=>redraws.forEach(f=>f())).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /* ---------- figure 1: both answers for one target ---------- */
@@ -2999,7 +2999,7 @@ function text(ctx,s,x,y,col,px,bold,al){ctx.font=font(px,bold);ctx.textAlign=al|
   ctx.lineJoin='round';ctx.strokeStyle=css('--panel');ctx.lineWidth=7;ctx.strokeText(s,x,y);ctx.fillStyle=col;ctx.fillText(s,x,y);}
 function ring(ctx,p,col){ctx.strokeStyle=col;ctx.lineWidth=4;ctx.beginPath();ctx.arc(p[0],p[1],17,0,7);ctx.stroke();dot(ctx,p,5,col);}
 const redraws=[];
-if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>redraws.forEach(f=>f()));
+if(window.matchMedia)matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)').addEventListener('change',()=>redraws.forEach(f=>f()));
 new MutationObserver(()=>redraws.forEach(f=>f())).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /* ---------- figure 1: three joints, one target ---------- */
@@ -3176,7 +3176,7 @@ const fx=(x,d)=>{const v=x.toFixed(d);return (/^-0\.?0*$/.test(v)?v.slice(1):v).
 const D=s=>String(s).replace('-','−');
 const redraws=[];
 function repaint(){redraws.forEach(f=>f());}
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',repaint);}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',repaint);}
 if(window.MutationObserver)new MutationObserver(repaint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /*CORE-BEGIN*/
@@ -3322,7 +3322,7 @@ const fx=(x,d)=>{const v=x.toFixed(d);return (/^-0\.?0*$/.test(v)?v.slice(1):v).
 const D=s=>String(s).replace('-','−');
 const redraws=[];
 function repaint(){redraws.forEach(f=>f());}
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',repaint);}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',repaint);}
 if(window.MutationObserver)new MutationObserver(repaint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /*CORE-BEGIN*/

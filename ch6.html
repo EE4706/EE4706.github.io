@@ -9,7 +9,7 @@
     --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
     --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
     color-scheme:light}
-  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  @media (prefers-color-scheme: light) and (min-width: 99999px){:root:not([data-theme=light]){
     --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
     --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
     color-scheme:dark}}
@@ -889,7 +889,7 @@ function T_(ctx,s,x,y,size,col,align,bold){ctx.font=(bold?'600 ':'')+size+'px -a
 function L_(ctx,x1,y1,x2,y2,col,w,dash){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([]);}
 const _themeFns=[];
 function onTheme(f){_themeFns.push(f);}
-(function(){const run=()=>_themeFns.forEach(f=>f());const mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',run);
+(function(){const run=()=>_themeFns.forEach(f=>f());const mq=window.matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(mq.addEventListener)mq.addEventListener('change',run);
   if(window.MutationObserver)new MutationObserver(run).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});})();
 
 

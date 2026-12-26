@@ -8,7 +8,7 @@
     --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
     --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
     color-scheme:light}
-  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  @media (prefers-color-scheme: light) and (min-width: 99999px){:root:not([data-theme=light]){
     --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
     --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
     color-scheme:dark}}
@@ -2758,7 +2758,7 @@ const fx=(x,d)=>{const v=x.toFixed(d);return (/^-0\.?0*$/.test(v)?v.slice(1):v).
 const D=s=>String(s).replace('-','−');
 const redraws=[];
 function repaint(){redraws.forEach(f=>f());}
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',repaint);}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',repaint);}
 if(window.MutationObserver)new MutationObserver(repaint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /*CORE-BEGIN*/
@@ -2928,7 +2928,7 @@ function tick(now){const dt=Math.max(0,Math.min((now-last)/1000,0.05));last=now;
 requestAnimationFrame(tick);
 // redraw everything when the light/dark theme changes
 const redraw=()=>all.forEach(a=>a.draw());
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',redraw);}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',redraw);}
 new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 function setPlay(btn,a,on){a.playing=on;btn.textContent=on?'Pause':'Play';btn.setAttribute('aria-pressed',on);}
 function playButton(btn,a){setPlay(btn,a,!reduce);btn.onclick=()=>setPlay(btn,a,!a.playing);}
@@ -3237,7 +3237,7 @@ function tick(now){const dt=Math.min((now-last)/1000,0.05);last=now;
   requestAnimationFrame(tick);}
 requestAnimationFrame(tick);
 // a paused figure must also follow a change of theme
-if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: dark)');if(m.addEventListener)m.addEventListener('change',()=>anims.forEach(a=>a.draw()));}
+if(window.matchMedia){const m=matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)');if(m.addEventListener)m.addEventListener('change',()=>anims.forEach(a=>a.draw()));}
 new MutationObserver(()=>anims.forEach(a=>a.draw())).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 function arrow(ctx,x1,y1,x2,y2,col,wd){
   if(Math.hypot(x2-x1,y2-y1)<4)return;
@@ -3844,7 +3844,7 @@ const press=(ids,k)=>ids.forEach((id,i)=>$(id).setAttribute('aria-pressed',i===k
   cap.textContent=START;draw();
   // redraw when the theme changes
   const again=()=>{draw();anims.forEach(a=>a.draw());};
-  if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',again);
+  if(window.matchMedia)matchMedia('(prefers-color-scheme: light) and (min-width: 99999px)').addEventListener('change',again);
   new MutationObserver(again).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 })();
 })();
