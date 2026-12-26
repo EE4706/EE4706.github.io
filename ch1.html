@@ -400,11 +400,9 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <h2 id="parts_joint"><span class="num">3.1</span> Why each part was added <a class="toidx" href="#index" aria-label="Back to the index at the top">↑ Index</a></h2>
 <p>Section 2 built a bare motor. It has a <b>rotor</b>, the rotating part, with permanent magnets. It has a <b>stator</b>, the fixed part, with three groups of coils. When the coil currents are switched at the right moments, the rotor gets a torque. That is not yet a robot joint. Below we add one part at a time. For each part we give three things: the problem, the part, and why the part solves the problem.</p>
 
-<h3>Part 1. The motor: makes the torque</h3>
-<p>The motor makes the torque. The rotors of our motors carry 14 pole pairs. <b>Problem left:</b> a motor of this size spins fast, and its torque is small. A joint that holds up an arm link needs the opposite: a large torque at a low angular velocity.</p>
-
-<h3>Part 2. The planetary gear reducer</h3>
-<p>A gear reducer lowers the angular velocity and raises the torque. Ours is a <span class="k">planetary</span> reducer. It has four pieces. The <span class="k">sun gear</span> sits in the centre and is fixed to the rotor. Three <span class="k">planet gears</span> mesh around it. The <span class="k">ring gear</span> has its teeth on the inside and is fixed to the housing. The planets mesh with the ring gear too. The <span class="k">planet carrier</span> is the plate that holds the axles of the planets. It is the output. When the sun rotates, the planets roll inside the fixed ring, and they drag the carrier round slowly.</p>
+<h3>Part 1. The motor and its gear reducer: a large torque at the angular velocity that the arm needs</h3>
+<p>The motor makes the torque. The rotors of our motors carry 14 pole pairs. <b>The problem:</b> a motor of this size spins very fast, and its torque is small. A joint of the arm needs the opposite. It rotates within a moderate range of angular velocity, and it needs a very large torque to hold up an arm link.</p>
+<p><b>The part:</b> a gear reducer. It lowers the angular velocity and raises the torque. Ours is a <span class="k">planetary</span> reducer. It has four pieces. The <span class="k">sun gear</span> sits in the centre and is fixed to the rotor. Three <span class="k">planet gears</span> mesh around it. The <span class="k">ring gear</span> has its teeth on the inside and is fixed to the housing. The planets mesh with the ring gear too. The <span class="k">planet carrier</span> is the plate that holds the axles of the planets. It is the output. When the sun rotates, the planets roll inside the fixed ring, and they drag the carrier round slowly.</p>
 <p>The <span class="k">gear ratio</span> \(N\) is the number of motor revolutions for one revolution of the output. On the RobStride RS-06 it is 9. A gear cannot add power. The power that comes out is the power that goes in, minus the power that friction converts into heat. Power is torque times angular velocity. So when the angular velocity goes down by the factor \(N\), the torque goes up by nearly the same factor:</p>
 <p style="text-align:center">\[\omega_{\text{out}} = \frac{\omega_{\text{motor}}}{N} \qquad\text{and}\qquad \tau_{\text{out}} \approx N\,\tau_{\text{motor}}\]</p>
 <p>The sign \(\approx\) means "nearly equal". The two sides are not exactly equal, because friction takes some of the torque. The RS-00 and the Damiao DM-J4310 have \(N = 10\). The Damiao DM-J4340P has \(N = 40\).</p>
@@ -466,7 +464,7 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p><b>Which one for a robot joint?</b> The answer follows from the task of the joint. A factory arm must hold a position exactly under a heavy load. So it uses a high ratio with almost no backlash. This is a cycloidal reducer or a strain-wave gear, a fifth kind that Section 6 explains. Other arms must move fast, be safe to touch, and measure contact forces from the currents of their motors. Such an arm uses a low ratio that can be rotated from outside. This is a planetary stage, and it is the choice made in our motors.</p>
 <p class="small">The four reducers are drawn from the working principle of each type. The tooth counts are chosen so that the ratios are easy to count. They are not the tooth counts of any real unit.</p>
 
-<h3>Part 3. The two encoders</h3>
+<h3>Part 2. The two encoders</h3>
 <p>A sensor that converts an angle into a number is called an <span class="k">encoder</span>. A joint unit of this kind has two of them, in two different places, for two different purposes. Makers call this a <span class="k">dual encoder</span>.</p>
 <p><b>Why a joint must measure its angle at all.</b> A robot arm is moved by rotating its joints to chosen angles. The program of the robot works out where the hand is from the joint angles. It controls each joint by comparing the desired angle with the measured angle. Without a measured angle, it cannot check whether the arm has arrived. It also has no angle to start from when the power comes on.</p>
 <p><b>The motor-side encoder.</b> The problem: the coil currents must reverse as each magnet of the rotor passes. So the chip needs a measurement of the rotor angle at every moment. The part: a small magnet is fixed on the back end of the rotor's shaft. Facing it, on the circuit board, sits a chip that senses the magnetic field. Why it works: the field of the magnet rotates with the rotor, and the chip reads the direction of the field as an angle.</p>
@@ -502,7 +500,7 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p class="small">These are the standard equations for this kind of sensor and this arrangement.</p>
 <p class="small">The left part of the picture is a simplified cut through a joint unit. It is drawn to show where the two sensors sit. Some designs place the second sensor differently. In them a thin shaft from the output runs back through a hollow rotor, so that both magnets sit side by side at the one circuit board. The 2° difference under load is an example chosen to be visible. It is not a measurement.</p>
 
-<h3>Part 4. The driver and the power input</h3>
+<h3>Part 3. The driver and the power input</h3>
 <p>The problem: the pins of the microcontroller, the small computer chip of the joint, can give only tiny currents, and the coils need several amperes. The coil current must also be set to any value that the microcontroller commands, and it must change thousands of times a second. The part: transistors, used as switches between the supply and the coils. Why it works: we show this in three steps. First, how one pair of switches sets the current of a coil. Second, how three pairs drive the motor. Third, how much power goes through them.</p>
 
 <h4>How a pair of transistors sets the current: pulse-width modulation</h4>
@@ -552,7 +550,7 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p><b>Estimating the power of a whole arm.</b> Add up the joints, but not at their peaks. The joints almost never all work hard at the same moment. The power supply is chosen for the worst short moment, with a margin. For the RobStride arm, the parts list of the maker recommends a 48 V supply that can give 12.5 A. That is \(48 \times 12.5 = 600\) W. In ordinary slow moves the arm uses far less. Most of what it uses goes into holding up its own weight, and this becomes heat.</p>
 <p class="small">For the Damiao motors, the sellers list a "rated current". They do not say whether it is the supply current or the coil current. So we do not work out an electrical input power from it.</p>
 
-<h3>Part 5. The microcontroller</h3>
+<h3>Part 4. The microcontroller</h3>
 <p>The problem: something must read the sensors, decide the coil currents and set the six switches, again and again. It must do this faster than a message could travel to the computer of the arm and back. The part: a <span class="k">microcontroller</span>. This is a complete small computer on one chip, with its processor, its memory, and the circuits that connect it to the outside. Why it sits inside the joint: the current in a coil changes in a fraction of a thousandth of a second. So the loop that controls it must run right next to the switches.</p>
 <h4>An example: the chip in our RobStride motors</h4>
 <p>What we know about the chip comes from reading the motor's own program, which the maker publishes for updates. Three things can be read from it:</p>
@@ -580,7 +578,7 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 </ul>
 <p class="small">The timer setting and the time step are read from the program of the RobStride 06 motor. The clock frequency is worked out from those two.</p>
 
-<h3>Part 6. The communication interface</h3>
+<h3>Part 5. The communication interface</h3>
 <p>The problem: the computer of the arm must send every joint a new command many hundred times a second. It must also read back what every joint is doing. And the wiring has to pass through joints that rotate. The part: a <span class="k">CAN bus</span>. CAN stands for Controller Area Network. It was designed for cars, where many small computers share one pair of wires in a place with much electrical noise. A robot arm is the same situation. Why it works: we show this in five steps.</p>
 <h4>Two wires, shared by all</h4>
 <p>How are all the joints connected to the computer?</p>
