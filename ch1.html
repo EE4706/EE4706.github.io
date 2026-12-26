@@ -150,7 +150,7 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 </style>
 <div class="goal" id="sec1">
 <p><b>The companion we are building.</b> A robot arm that sits next to you, sees you, talks with you and interacts with you.</p>
-<p>The companion must have a body. To reach toward a person, each joint of its arm must rotate to an angle that we choose and hold that angle. When a person pushes the arm, the joint must give way and then come back. An electric motor alone cannot do this. It only spins. It does not measure its own angle, and it cannot receive a command. To this end, we need a <span class="k">joint motor</span>: a motor with a gear, encoders (sensors that measure an angle), electronics and software, built into one unit.</p>
+<p>The companion must have a body. To reach toward a person, each joint of its arm must rotate to an angle that we choose and hold that angle. When a person pushes the arm, the joint must give way and then come back. Imagine the arm holding a glass still, with its elbow bent. The weight of the glass tends to rotate the elbow downward. The motor must exert an opposing turning effect, called <span class="k">torque</span>, even though the elbow is stationary. An electric motor alone cannot do this. It does not measure its own angle, and it cannot receive a command. To this end, we need a <span class="k">joint motor</span>: a motor with a gear, encoders (sensors that measure an angle), electronics and software, built into one unit.</p>
 <p><b>At the end of this chapter.</b> The milestone: you push one joint of the arm with a finger. It gives way softly, and then it comes back to its angle. To reach it, you can:</p>
 <ul>
   <li>explain why the torque of a motor is proportional to its current;</li>
@@ -926,7 +926,7 @@ m.send_mit(pos_rad[j], 0.0, kp[j], kd[j], 0.0)</code></pre>
   <p>Section 5.5 puts the three together on our own arms. It shows what we measured before and after, how the fixes are found, and what is still not solved.</p>
 
   <h2 id="stiff"><span class="num">5.1</span> Stiffness and damping: the joint oscillates and sags <a class="toidx" href="#index" aria-label="Back to the index at the top">↑ Index</a></h2>
-  <p>Section 4 gave the spring-mode command. It has two settings, the stiffness \(k_p\) and the damping \(k_d\). This section shows what goes wrong when they do not suit the joint. The <b>stiffness</b> \(k_p\) sets how hard the joint pushes back. The joint pushes back with a torque of \(k_p\) times the angle error \(p - q\). A stiff joint barely moves when you lean on it. A soft joint gives way, and it comes back gently. Wrong settings show in two ways. With too little damping, the joint oscillates about its desired angle after every push. With too little stiffness, it sags under its weight. Drag the two sliders. Then press "Shove the arm", and watch how far the arm bends and how it returns.</p>
+  <p>Section 4 gave the spring-mode command. It has two settings, the stiffness \(k_p\) and the damping \(k_d\). This section shows what goes wrong when they do not suit the joint. Two questions describe how the joint responds. How far does it move under a steady push? That depends on its <b>stiffness</b> \(k_p\). When the push stops, does it swing back and forth or settle quickly? <b>Damping</b>, \(k_d\), helps it settle. The joint pushes back with a torque of \(k_p\) times the angle error \(p - q\). A stiff joint barely moves when you lean on it. A soft joint gives way, and it comes back gently. Wrong settings show in two ways. With too little damping, the joint oscillates about its desired angle after every push. With too little stiffness, it sags under its weight. Drag the two sliders. Then press "Shove the arm", and watch how far the arm bends and how it returns.</p>
 
   <div class="fig">
     <canvas id="sp2_cv" width="900" height="520" role="img" aria-label="An arm held level by a joint in spring mode, with sliders for stiffness and damping, and bars for the torque of each term."></canvas>
@@ -1088,9 +1088,9 @@ m.send_mit(pos_rad[j], 0.0, kp[j], kd[j], 0.0)</code></pre>
 <p>On a real joint the three problems act at the same time. The joint is too soft or has too little damping. The torque of its motor has a ripple. Its gears have friction. This section shows what the three added up to on our two arms, and what each fix took away.</p>
 
 <h3>How we measure "not smooth"</h3>
-<p>We ask one joint to rotate at a steady, low velocity. We record its real velocity over each half degree of travel in the middle of the sweep. Then we take one number:</p>
+<p>We ask one joint to rotate at a steady, low velocity. The joint does not keep this velocity. It repeatedly speeds up and slows down. To compare two settings, we measure how much the velocity varies relative to its average. We record the real velocity over each half degree of travel in the middle of the sweep. Then we take one number:</p>
 \[\text{velocity pulsing} = \frac{\text{spread of the velocity}}{\text{average velocity}} \times 100\%\]
-<p>The spread is the standard deviation. It is the root of the mean squared difference between the velocity and its average. A perfectly smooth joint gives 0%. Our own target is under 10% on every joint.</p>
+<p>The spread is the standard deviation. It is the root of the mean squared difference between the velocity and its average. A perfectly smooth joint gives 0%. Our own target is under 10% on every joint. On the elbow of arm B, the variation fell from 66% to 13.4% with our fixes. That is still above our 10% target.</p>
 
 <h3>Before and after</h3>
 <div class="fig">
@@ -1150,7 +1150,7 @@ m.send_mit(pos_rad[j], 0.0, kp[j], kd[j], 0.0)</code></pre>
   <li><b>Read.</b> While you hold the push, read two numbers that J1 reports: its measured angle \(q\) and its torque \(\tau\). Compute the angle error \(p - q\) in radians.</li>
   <li><b>Compare.</b> Compute \(\tau / (p - q)\). This is the stiffness that you measured. Compare it with the \(k_p\) that you commanded. Write down the difference in percent.</li>
   <li><b>Let go.</b> Take the finger away quickly. Record the angle of J1 until it is at rest. Count how many times the angle crosses the desired angle \(p\) before it stays there. Write down the angle at which the joint comes to rest.</li>
-  <li><b>Change the stiffness.</b> Set the \(k_p\) of J1 to half of its value. All other joints keep the gains of the driver. Repeat items 3 to 6 with the same push. The joint should now give way twice as far for the same torque.</li>
+  <li><b>Change the stiffness.</b> Set the \(k_p\) of J1 to half of its value. All other joints keep the gains of the driver. To compare stiffness settings, we need the same turning effect in both trials. Even an identical force produces more torque when applied farther from the joint, as you can feel when opening a door near its handle instead of near its hinges. So push at the same point on the forearm as before. Repeat items 3 to 6. The joint should now give way twice as far for the same torque.</li>
   <li><b>Change the damping.</b> Set \(k_p\) back. Set the \(k_d\) of J1 to half of its value, and repeat item 6. Then set \(k_d\) back to its value.</li>
   <li><b>Return.</b> Command the rest configuration, and switch the motors off.</li>
 </ol>
