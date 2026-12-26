@@ -127,6 +127,23 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 </style>
 <script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"]]},svg:{fontCache:"global"},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code","canvas"]}};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js" async></script>
+<style id="site-widen">
+@media (min-width:1000px){
+  main{max-width:1100px!important}
+  main :where(p,ul,ol,h1,h2,h3,h4,hr,summary,pre.code,.callout,.fp){max-width:760px}
+  main .fig :where(p,ul,ol,.cap){max-width:860px}
+  main :where(td,th,.goal,.flowidx,.callout) :where(p,ul,ol,h3,h4){max-width:none}
+  main .part>h2{max-width:none}
+  .goal{column-count:2;column-gap:40px;padding-top:12px;padding-bottom:12px}
+  .goal>*{break-inside:avoid}
+  .goal>p:first-child{margin-top:0}
+  .goal li{break-inside:avoid}
+  .flowidx{max-width:760px}
+  .fig canvas{width:min(100%,calc((100vh - 110px)*var(--ar,99)))!important;margin-left:auto;margin-right:auto}
+  main img{width:auto!important;max-width:100%;height:auto}
+  .fig>svg[viewBox]{width:min(100%,calc((100vh - 110px)*var(--ar,99)))!important;margin-left:auto;margin-right:auto}
+}
+</style>
 <main>
   <h1>Chapter 1. How a robot joint motor works</h1>
 <style>
@@ -415,6 +432,27 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
     <button id="parts_gplay" aria-pressed="true">Pause</button>
     <button id="parts_g9" aria-pressed="true">Ratio 9 (RS-06)</button>
     <button id="parts_g10" aria-pressed="false">Ratio 10 (RS-00, DM-J4310)</button>
+  </div>
+</div>
+
+<h4>Which part moves the joint, and why the ratio is 1 + ring teeth / sun teeth</h4>
+<p>The three planets are joined by one plate, the <span class="k">planet carrier</span>. Each planet sits on its own pin, and it spins freely on that pin. The three pins are fixed in the plate. When the planets roll round inside the ring, their pins move round with them. So the plate rotates as one piece. The plate is bolted to the output of the joint, and the next link of the arm is bolted to the output. The sun gear is the input. It sits on the shaft of the motor.</p>
+<p>The ratio follows in two steps. The picture uses a sun gear with 12 teeth and a ring gear with 36 teeth.</p>
+<ol>
+  <li><b>Step 1: hold the carrier still.</b> The planets then only spin in place. The sun and the ring are two gears joined through a gear between them. When the ring makes 1 revolution one way, the sun makes \(36 / 12 = 3\) revolutions the other way.</li>
+  <li><b>Step 2: fix the ring, as in the joint.</b> In the joint the ring is bolted to the housing. So take the whole of Step 1 and rotate all of it by 1 more revolution, as one solid piece, in the direction of the sun. The ring: \(-1 + 1 = 0\). It stands still. The carrier: \(0 + 1 = 1\). The sun: \(3 + 1 = 4\).</li>
+</ol>
+<p>So the sun makes 4 revolutions while the carrier makes 1:</p>
+\[N = 1 + \frac{\text{teeth of the ring}}{\text{teeth of the sun}} = 1 + \frac{36}{12} = 4\]
+<p>The \(36 / 12\) comes from the teeth. The 1 is the one revolution that we added to every part to make the ring stand still.</p>
+<div class="fig">
+  <canvas id="pc_cv" width="900" height="610" role="img" aria-label="A planetary gear seen from the front and cut along its axle. The three planets sit on pins of one plate, the carrier, and an arm link is fixed to the carrier. Step 1: the carrier is held, the ring makes one revolution one way while the sun makes three the other way. Step 2: the ring is fixed, the carrier makes one revolution while the sun makes four."></canvas>
+  <div class="cap" id="pc_cap"></div>
+  <div class="ctl">
+    <button id="pc_play" aria-pressed="true">Pause</button>
+    <button id="pc_s1" aria-pressed="false">Step 1: hold the carrier</button>
+    <button id="pc_s2" aria-pressed="true">Step 2: fix the ring (the joint)</button>
+    <button id="pc_zero">Start again from zero</button>
   </div>
 </div>
 
@@ -1472,6 +1510,46 @@ m.send_mit(pos_rad[j], 0.0, kp[j], kd[j], 0.0)</code></pre>
 
   <hr>
   </main>
+<script id="site-widen-js">
+/* Sharper canvas figures. Each figure canvas is drawn in a fixed 900-wide coordinate frame.
+   Here its real pixel size is raised by a factor k and every drawing is scaled by k,
+   so the drawing code is unchanged and the picture stays sharp at the larger size. */
+(function(){
+  var P=HTMLCanvasElement.prototype, orig=P.getContext;
+  var dW=Object.getOwnPropertyDescriptor(P,'width'), dH=Object.getOwnPropertyDescriptor(P,'height');
+  function factor(lw){
+    var dpr=window.devicePixelRatio||1;
+    var room=Math.max(window.innerWidth||0,(window.screen&&screen.width)||0)-56;
+    var css=Math.min(1044,Math.max(320,room));
+    return Math.max(1,Math.min(2.35,dpr*css/lw));
+  }
+  function ratio(el,w,h){ try{ el.style.setProperty('--ar',(w/h).toFixed(4)); }catch(e){} }
+  P.getContext=function(type){
+    var ctx=orig.apply(this,arguments);
+    try{
+      if(type==='2d' && ctx && !this.__hd && this.isConnected && this.closest('.fig')){
+        var cv=this, lw=dW.get.call(cv), lh=dH.get.call(cv), k=factor(lw);
+        cv.__hd=k; ratio(cv,lw,lh);
+        if(k>1.01){
+          dW.set.call(cv,Math.round(lw*k)); dH.set.call(cv,Math.round(lh*k));
+          Object.defineProperty(cv,'width',{configurable:true,get:function(){return lw;},set:function(v){lw=+v;dW.set.call(cv,Math.round(lw*k));ctx.scale(k,k);}});
+          Object.defineProperty(cv,'height',{configurable:true,get:function(){return lh;},set:function(v){lh=+v;dH.set.call(cv,Math.round(lh*k));ctx.scale(k,k);}});
+          ctx.scale(k,k);
+        }
+      }
+    }catch(e){}
+    return ctx;
+  };
+  function svgs(){
+    var a=document.querySelectorAll('.fig>svg[viewBox]');
+    for(var i=0;i<a.length;i++){ var vb=a[i].viewBox&&a[i].viewBox.baseVal; if(vb&&vb.height) ratio(a[i],vb.width,vb.height); }
+    var c=document.querySelectorAll('.fig canvas');
+    for(var j=0;j<c.length;j++){ if(!c[j].__hd){ var w=dW.get.call(c[j]),h=dH.get.call(c[j]); if(h) ratio(c[j],w,h); } }
+  }
+  svgs(); document.addEventListener('DOMContentLoaded',svgs);
+})();
+</script>
+
 
 <script>
 "use strict";
@@ -3425,6 +3503,93 @@ playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'
 new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 draw();requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+(function(){
+const cv=document.getElementById('pc_cv');if(!cv)return;
+const ctx=cv.getContext('2d'),cap=document.getElementById('pc_cap');
+const playB=document.getElementById('pc_play'),b1=document.getElementById('pc_s1'),b2=document.getElementById('pc_s2'),bz=document.getElementById('pc_zero');
+const C=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',TAU=Math.PI*2;
+const GX=232,GY=292,RR=165,ZS=12,ZR=36,ZP=12,N=1+ZR/ZS;
+let mode=2,phi=0,playing=true,vis=false,last=performance.now();
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function gearPath(cx,cy,rp,Z,h,ang,inward){ctx.beginPath();const K=Math.max(240,Z*10);
+  for(let i=0;i<=K;i++){const p=i/K*TAU,c=clamp(1.7*Math.cos(Z*(p-ang)),-1,1),r=rp+(inward?-1:1)*h*c,x=cx+r*Math.cos(p),y=cy+r*Math.sin(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();}
+const sgn=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2);
+function draw(){
+  const fg=C('--fg'),mut=C('--muted'),line=C('--line'),frame=C('--frame'),wire=C('--wire'),acc=C('--accent'),good=C('--good'),panel=C('--panel'),bg=C('--bg');
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);ctx.lineCap='round';ctx.lineJoin='round';
+  // angles (positive = the direction in which the sun rotates)
+  const thR=mode===1?-phi:0,thC=mode===1?0:phi,thS=mode===1?3*phi:N*phi;
+  const cr=thC-thR,sr=thS-thR;                     // carrier and sun seen from the ring
+  const m=2*RR/ZR,rs=m*ZS/2,rp=m*ZP/2,a=rs+rp,h=m*0.75,thp=cr*(1-ZR/ZP);
+  ctx.save();ctx.translate(GX,GY);ctx.rotate(thR);
+  // ring
+  ctx.fillStyle=frame;ctx.beginPath();ctx.arc(0,0,RR+24,0,TAU);ctx.fill();
+  ctx.fillStyle=panel;gearPath(0,0,RR,ZR,h,Math.PI/ZR,true);ctx.fill();
+  ctx.fillStyle=bg;ctx.beginPath();ctx.moveTo(0,-RR-22);ctx.lineTo(-11,-RR-4);ctx.lineTo(11,-RR-4);ctx.closePath();ctx.fill();   // mark on the ring
+  // planets
+  for(let i=0;i<3;i++){const pa=cr+i*TAU/3,px=a*Math.cos(pa),py=a*Math.sin(pa);
+    ctx.fillStyle=wire;gearPath(px,py,rp,ZP,h,thp+(ZP%2?0:Math.PI/ZP),false);ctx.fill();
+    ctx.strokeStyle=panel;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+(rp-9)*Math.cos(thp),py+(rp-9)*Math.sin(thp));ctx.stroke();}
+  // sun
+  ctx.fillStyle=acc;gearPath(0,0,rs+3,ZS,h,sr,false);ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo((rs-3)*Math.cos(sr),(rs-3)*Math.sin(sr));ctx.stroke();
+  // carrier plate with its three pins, and the arm link fixed to it
+  ctx.globalAlpha=.30;ctx.fillStyle=good;ctx.beginPath();
+  for(let i=0;i<3;i++){const pa=cr+i*TAU/3;ctx.lineTo((a+26)*Math.cos(pa),(a+26)*Math.sin(pa));}ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+  ctx.strokeStyle=good;ctx.lineWidth=3;ctx.beginPath();
+  for(let i=0;i<3;i++){const pa=cr+i*TAU/3;ctx.lineTo((a+26)*Math.cos(pa),(a+26)*Math.sin(pa));}ctx.closePath();ctx.stroke();
+  ctx.fillStyle=good;for(let i=0;i<3;i++){const pa=cr+i*TAU/3;ctx.beginPath();ctx.arc(a*Math.cos(pa),a*Math.sin(pa),9,0,TAU);ctx.fill();}
+  ctx.globalAlpha=.55;ctx.strokeStyle=good;ctx.lineWidth=20;ctx.beginPath();ctx.moveTo((a+10)*Math.cos(cr),(a+10)*Math.sin(cr));ctx.lineTo((RR+62)*Math.cos(cr),(RR+62)*Math.sin(cr));ctx.stroke();ctx.globalAlpha=1;
+  ctx.restore();
+  // labels on the front view
+  ctx.textAlign='center';ctx.font='15px '+FONT;ctx.fillStyle=mut;
+  ctx.fillText(mode===1?'the ring rotates (only in Step 1)':'the ring is fixed to the housing',GX,GY+RR+92);
+  ctx.fillStyle=good;ctx.fillText('green: the carrier plate, its 3 pins, and the arm link fixed to it',GX,GY+RR+114);
+  // ---- right: title, counters, sums ----
+  const X=478;let y=42;ctx.textAlign='left';
+  ctx.fillStyle=fg;ctx.font='600 21px '+FONT;ctx.fillText(mode===1?'Step 1: the carrier is held':'Step 2: the ring is fixed (the joint)',X,y);y+=34;
+  ctx.font='15px '+FONT;ctx.fillStyle=mut;ctx.fillText('revolutions so far (+ is the direction of the sun)',X,y);y+=30;
+  const rows=[['sun gear (input)',acc,thS/TAU],['planet carrier (output)',good,thC/TAU],['ring gear',frame,thR/TAU]];
+  for(const r of rows){ctx.fillStyle=r[1];ctx.fillRect(X,y-13,14,14);ctx.fillStyle=fg;ctx.font='16px '+FONT;ctx.fillText(r[0],X+22,y);
+    ctx.font='600 22px '+FONT;ctx.textAlign='right';ctx.fillText(sgn(r[2]),W-22,y+2);ctx.textAlign='left';y+=34;}
+  y+=4;ctx.strokeStyle=line;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(X,y-14);ctx.lineTo(W-22,y-14);ctx.stroke();y+=10;
+  ctx.font='16px '+FONT;ctx.fillStyle=fg;
+  if(mode===1){ctx.fillText('For each revolution of the ring one way,',X,y);y+=24;ctx.fillText('the sun makes 36 / 12 = 3 the other way.',X,y);}
+  else{ctx.fillText('Step 1, plus 1 revolution of every part:',X,y);y+=24;ctx.fillText('sun 3 + 1 = 4,  carrier 0 + 1 = 1,  ring −1 + 1 = 0.',X,y);}
+  // ---- right: the gear cut along its axle ----
+  const yc=448,sx=600;y=312;
+  ctx.fillStyle=fg;ctx.font='600 15px '+FONT;ctx.fillText('The same gear, cut along its axle',X,y);
+  ctx.strokeStyle=frame;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.strokeRect(sx-22,yc-96,138,192);ctx.setLineDash([]);   // housing
+  ctx.fillStyle=frame;ctx.fillRect(sx-8,yc-88,66,18);ctx.fillRect(sx-8,yc+70,66,18);                                      // ring, top and bottom
+  ctx.fillStyle=wire;ctx.fillRect(sx,yc-68,50,44);ctx.fillRect(sx,yc+24,50,44);                                           // planets
+  ctx.fillStyle=acc;ctx.fillRect(sx,yc-22,50,44);ctx.fillRect(sx-104,yc-7,104,14);                                        // sun and motor shaft
+  ctx.fillStyle=good;ctx.fillRect(sx+10,yc-50,84,8);ctx.fillRect(sx+10,yc+42,84,8);                                       // pins
+  ctx.fillRect(sx+84,yc-70,16,140);ctx.fillRect(sx+100,yc-9,150,18);                                                      // carrier plate and output
+  ctx.font='14px '+FONT;ctx.fillStyle=mut;ctx.textAlign='center';
+  ctx.fillText('motor shaft',sx-64,yc-16);ctx.fillText('to the arm link',sx+190,yc-18);
+  ctx.textAlign='left';
+  const lab=(t,x,yy,col)=>{ctx.fillStyle=col;ctx.fillText(t,x,yy);};
+  lab('ring: fixed to the housing',sx-22,yc-104,mut);lab('housing',sx-22,yc+116,mut);
+  lab('carrier plate',sx+108,yc-56,good);lab('pin',sx+108,yc+60,good);
+  ctx.textAlign='right';lab('planet',sx-12,yc-42,mut);lab('sun',sx-12,yc+26,mut);lab('planet',sx-12,yc+56,mut);ctx.textAlign='left';
+  ctx.font='14px '+FONT;ctx.fillStyle=mut;ctx.fillText('Each planet spins on its pin. The pins are fixed in the plate.',X,yc+146);
+}
+function text(){cap.innerHTML=mode===1
+  ?'<b>Step 1.</b> The <b class="kG">carrier</b> is held, so the <b class="kW">planets</b> only spin in place. The ring rotates one way, and the <b class="kA">sun</b> rotates three times as fast the other way. Watch the mark on the ring.'
+  :'<b>Step 2.</b> The ring is fixed, as in the joint. The <b class="kW">planets</b> roll round inside it. Their pins take the <b class="kG">carrier</b> plate round, and the plate takes the arm link round. The <b class="kA">sun</b> makes 4 revolutions for each revolution of the carrier.';}
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(playing&&vis){phi+=dt*0.7;draw();}requestAnimationFrame(frame);}
+function setMode(k){mode=k;phi=0;b1.setAttribute('aria-pressed',String(k===1));b2.setAttribute('aria-pressed',String(k===2));text();draw();}
+b1.addEventListener('click',()=>setMode(1));b2.addEventListener('click',()=>setMode(2));
+bz.addEventListener('click',()=>{phi=0;draw();});
+playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'Pause':'Play';playB.setAttribute('aria-pressed',String(playing));});
+new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+text();draw();requestAnimationFrame(frame);
 })();
 </script>
 

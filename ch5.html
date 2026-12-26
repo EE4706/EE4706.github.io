@@ -133,6 +133,23 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 </style>
 <script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"]]},svg:{fontCache:"global"},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code","canvas"]}};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js" async></script>
+<style id="site-widen">
+@media (min-width:1000px){
+  main{max-width:1100px!important}
+  main :where(p,ul,ol,h1,h2,h3,h4,hr,summary,pre.code,.callout,.fp){max-width:760px}
+  main .fig :where(p,ul,ol,.cap){max-width:860px}
+  main :where(td,th,.goal,.flowidx,.callout) :where(p,ul,ol,h3,h4){max-width:none}
+  main .part>h2{max-width:none}
+  .goal{column-count:2;column-gap:40px;padding-top:12px;padding-bottom:12px}
+  .goal>*{break-inside:avoid}
+  .goal>p:first-child{margin-top:0}
+  .goal li{break-inside:avoid}
+  .flowidx{max-width:760px}
+  .fig canvas{width:min(100%,calc((100vh - 110px)*var(--ar,99)))!important;margin-left:auto;margin-right:auto}
+  main img{width:auto!important;max-width:100%;height:auto}
+  .fig>svg[viewBox]{width:min(100%,calc((100vh - 110px)*var(--ar,99)))!important;margin-left:auto;margin-right:auto}
+}
+</style>
 <main>
   <h1>Chapter 5. How does the robot see? The camera</h1>
 
@@ -768,6 +785,46 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 </ol>
 
 </main>
+<script id="site-widen-js">
+/* Sharper canvas figures. Each figure canvas is drawn in a fixed 900-wide coordinate frame.
+   Here its real pixel size is raised by a factor k and every drawing is scaled by k,
+   so the drawing code is unchanged and the picture stays sharp at the larger size. */
+(function(){
+  var P=HTMLCanvasElement.prototype, orig=P.getContext;
+  var dW=Object.getOwnPropertyDescriptor(P,'width'), dH=Object.getOwnPropertyDescriptor(P,'height');
+  function factor(lw){
+    var dpr=window.devicePixelRatio||1;
+    var room=Math.max(window.innerWidth||0,(window.screen&&screen.width)||0)-56;
+    var css=Math.min(1044,Math.max(320,room));
+    return Math.max(1,Math.min(2.35,dpr*css/lw));
+  }
+  function ratio(el,w,h){ try{ el.style.setProperty('--ar',(w/h).toFixed(4)); }catch(e){} }
+  P.getContext=function(type){
+    var ctx=orig.apply(this,arguments);
+    try{
+      if(type==='2d' && ctx && !this.__hd && this.isConnected && this.closest('.fig')){
+        var cv=this, lw=dW.get.call(cv), lh=dH.get.call(cv), k=factor(lw);
+        cv.__hd=k; ratio(cv,lw,lh);
+        if(k>1.01){
+          dW.set.call(cv,Math.round(lw*k)); dH.set.call(cv,Math.round(lh*k));
+          Object.defineProperty(cv,'width',{configurable:true,get:function(){return lw;},set:function(v){lw=+v;dW.set.call(cv,Math.round(lw*k));ctx.scale(k,k);}});
+          Object.defineProperty(cv,'height',{configurable:true,get:function(){return lh;},set:function(v){lh=+v;dH.set.call(cv,Math.round(lh*k));ctx.scale(k,k);}});
+          ctx.scale(k,k);
+        }
+      }
+    }catch(e){}
+    return ctx;
+  };
+  function svgs(){
+    var a=document.querySelectorAll('.fig>svg[viewBox]');
+    for(var i=0;i<a.length;i++){ var vb=a[i].viewBox&&a[i].viewBox.baseVal; if(vb&&vb.height) ratio(a[i],vb.width,vb.height); }
+    var c=document.querySelectorAll('.fig canvas');
+    for(var j=0;j<c.length;j++){ if(!c[j].__hd){ var w=dW.get.call(c[j]),h=dH.get.call(c[j]); if(h) ratio(c[j],w,h); } }
+  }
+  svgs(); document.addEventListener('DOMContentLoaded',svgs);
+})();
+</script>
+
 
 <script>
 "use strict";
