@@ -500,10 +500,24 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p class="small">The four reducers are drawn from the working principle of each type. The tooth counts are chosen so that the ratios are easy to count. They are not the tooth counts of any real unit.</p>
 
 <h3>Part 2. The two encoders</h3>
-<p>A sensor that converts an angle into a number is called an <span class="k">encoder</span>. A joint unit of this kind has two of them, in two different places, for two different purposes. Makers call this a <span class="k">dual encoder</span>.</p>
-<p><b>Why a joint must measure its angle at all.</b> A robot arm is moved by rotating its joints to chosen angles. The program of the robot works out where the hand is from the joint angles. It controls each joint by comparing the desired angle with the measured angle. Without a measured angle, it cannot check whether the arm has arrived. It also has no angle to start from when the power comes on.</p>
-<p><b>The motor-side encoder.</b> The problem: the coil currents must reverse as each magnet of the rotor passes. So the chip needs a measurement of the rotor angle at every moment. The part: a small magnet is fixed on the back end of the rotor's shaft. Facing it, on the circuit board, sits a chip that senses the magnetic field. Why it works: the field of the magnet rotates with the rotor, and the chip reads the direction of the field as an angle.</p>
-<p><b>The output-side encoder.</b> The problem has two parts. First, the rotor rotates \(N = 9\) times for one revolution of the joint. So the angle of the rotor repeats nine times in one revolution of the joint. At power-on, one reading of the rotor fits nine different joint angles. Second, the gears have a little backlash, and their teeth bend under load. So the joint angle is not exactly the rotor angle divided by \(N\). The part: a second magnet rotates with the output, and a second chip, fixed in the housing, reads it. Why it works: this sensor measures the joint itself. It gives the true joint angle from the moment of power-on. And the rotor angle divided by \(N\), minus the reading of the output-side encoder, is the angle of the backlash and the bending together.</p>
+<p>The joint must know its own angle. Think of the moment when you switch the arm on. The program must know where each joint is before it moves anything. And when it sends a joint to 30°, it must be able to check that the joint has arrived. So the joint needs a sensor that measures an angle and gives it as a number. Such a sensor is called an <span class="k">encoder</span>.</p>
+<p>Our joint has two encoders. The first measures the angle of the rotor of the motor. The second measures the angle of the output, the part that moves the arm link. A joint with both is called a <span class="k">dual encoder</span> joint. Each encoder answers a question that the other cannot answer.</p>
+<p><b>The first encoder measures the rotor.</b> It is called the motor-side encoder.</p>
+<ul>
+  <li><b>What it is for.</b> Section 2 showed that the current of each coil must reverse just as a magnet of the rotor passes the coil. So the chip that sets the currents must know the angle of the rotor at every moment.</li>
+  <li><b>How it is built.</b> A small magnet is fixed on the back end of the rotor's shaft. A chip on the circuit board faces this magnet. The chip senses the direction of the magnet's field.</li>
+  <li><b>Why it works.</b> The magnet rotates with the rotor. So the direction of its field is the angle of the rotor. The chip reads this direction and gives it as a number.</li>
+</ul>
+<p><b>The second encoder measures the output.</b> It is called the output-side encoder. The first encoder cannot tell us the angle of the joint, for two reasons.</p>
+<ul>
+  <li><b>The rotor makes nine revolutions for one revolution of the joint.</b> The gear ratio is \(N = 9\). Suppose the first encoder reads 40° when the power comes on. The rotor may be in the first of its nine revolutions, or in the second, or in any other. So the joint may be at 4.4°, or at 44.4°, or at 84.4°, and so on. These are nine possible joint angles, 40° apart. The reading alone cannot say which one is true.</li>
+  <li><b>The gear is not perfectly rigid.</b> Its teeth have a little backlash, and they bend slightly under load. So the joint is not exactly at the rotor angle divided by \(N\).</li>
+</ul>
+<p>So a second magnet is fixed to the output, and a second chip in the housing reads it. This encoder measures the joint itself. It gives two things.</p>
+<ul>
+  <li><b>The joint angle at power-on.</b> The joint angle is known from the moment the power comes on.</li>
+  <li><b>How far the gear has given way.</b> Take the rotor angle divided by \(N\). Subtract the reading of the output-side encoder. The result is the angle of the backlash and the bending together.</li>
+</ul>
 
 <div class="fig">
   <canvas id="enc_cv" width="900" height="540" role="img" aria-label="A joint unit cut open along its axle. One encoder sits at the back, on the rotor's shaft. The other sits at the front, on the output. The rotor rotates nine times for one revolution of the output."></canvas>
@@ -1546,7 +1560,6 @@ m.send_mit(pos_rad[j], 0.0, kp[j], kd[j], 0.0)</code></pre>
   svgs(); document.addEventListener('DOMContentLoaded',svgs);
 })();
 </script>
-
 
 
 <script>
