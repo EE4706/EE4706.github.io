@@ -382,7 +382,13 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p><b>Which is better?</b> For a toy or a simple fan, the brushed motor is better. It runs from a battery with nothing else. For a robot joint, the brushless motor is better. A joint must hold a position for hours. It must reverse thousands of times. It must give an exact torque when asked. Wear, sparks, brush drag and trapped heat all work against this. In exchange, the brushless motor needs electronics: the encoder, the chip, the transistors and the current sensors. That is why every joint motor in our arms carries a circuit board. From here on, the motor in this chapter has its magnets on the rotor and its coils fixed.</p>
 
 <h3>One more gain from the electronics: smooth currents</h3>
-<p>A ring with brushes can only switch the current of a coil between one direction and the opposite direction. A chip with transistors can give each phase any current, at every angle. So it does not switch. It lets the current of each phase rise and fall smoothly, as a sine wave in step with the rotor. This is called sinusoidal commutation. The current of a phase is largest at the rotor angle where a current in that phase gives the most torque. It is zero at the angle where a current in that phase gives no torque. Then the torque of one phase is a sine times a sine:</p>
+<p>A ring with brushes can only switch the current of a coil between one direction and the opposite direction. A chip with transistors can give each phase any current, at every angle. The transistors themselves still switch, and they switch very fast. The coil smooths the result into a steady current. Section 3 shows how. So the current of a phase does not have to jump. The chip lets it rise and fall smoothly, as a sine wave in step with the rotor. This is called sinusoidal commutation. The current of a phase is largest at the rotor angle where a current in that phase gives the most torque. It is zero at the angle where a current in that phase gives no torque. Then the torque of one phase follows.</p>
+<div class="fig">
+  <canvas id="sm_cv" width="900" height="610" role="img" aria-label="Two columns. Left, a ring with brushes: the current of each of the three phases jumps between one direction and the opposite direction, and the total torque rises and falls between 1.73 and 2 times tau max. Right, a chip with transistors: the three currents are sine waves, and the total torque stays at 1.5 times tau max."></canvas>
+  <div class="cap">Left: a ring with brushes switches each current between one direction and the opposite direction. The total torque rises and falls. Right: the transistors let each current rise and fall as a sine wave. Drag the slider to move both pictures to the same rotor angle. The total torque is the same at every angle. For the same largest current it is a little smaller, and it is steady. The equations below show why.</div>
+  <div class="ctl"><button id="sm_play" aria-pressed="true">Pause</button><label for="sm_ang" style="display:flex;align-items:center;gap:8px;flex:1 1 220px">Rotor angle <input id="sm_ang" type="range" min="0" max="360" step="1" value="0" style="flex:1 1 auto;min-width:120px" aria-label="Rotor angle, moves both pictures"></label></div>
+</div>
+<p>The torque of one phase, with a smooth current, is a sine times a sine:</p>
 \[\tau_1(\theta) = \tau_{\text{max}}\,\sin^2(N_p\,\theta)\]
 <p>The three phases together give</p>
 \[\begin{aligned}\tau_{\text{total}}(\theta) &= \tau_{\text{max}}\,\big(\sin^2 N_p\theta + \sin^2 N_p(\theta + 120^\circ)\\ &\qquad\qquad {}+ \sin^2 N_p(\theta + 240^\circ)\big)\\ &= 1.5\,\tau_{\text{max}}\end{aligned}\]
@@ -3336,6 +3342,73 @@ new MutationObserver(draw).observe(document.documentElement,{attributes:true,att
 document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;
   const el=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(!el)return;
   e.preventDefault();el.scrollIntoView({behavior:'auto',block:'start'});});
+</script>
+
+<script>
+(function(){
+const cv=document.getElementById('sm_cv');if(!cv)return;
+const ctx=cv.getContext('2d'),playB=document.getElementById('sm_play');
+const C=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',TAU=Math.PI*2;
+let ph=0,playing=true,vis=false,last=performance.now();
+const COLS=[{x0:70,x1:420,title:'Ring with brushes',sub:'each current is switched',sw:true},
+            {x0:525,x1:875,title:'Chip with transistors',sub:'each current is a sine wave',sw:false}];
+const A0=205,AA=62,T0=545,TS=82;           // current zero line and amplitude; torque base line and pixels per tau max
+const cur=(sw,k,e)=>{const s=Math.sin(e+k*TAU/3);return sw?(s>=0?1:-1):s;};
+const tor=(sw,e)=>{let t=0;for(let k=0;k<3;k++){const s=Math.sin(e+k*TAU/3);t+=sw?Math.abs(s):s*s;}return t;};
+function tmax(x,y,pre,col,size,align){ctx.font=size+'px '+FONT;const w1=ctx.measureText(pre+'τ').width;ctx.font=Math.round(size*.72)+'px '+FONT;const w2=ctx.measureText('max').width;
+  let x0=x;if(align==='right')x0=x-w1-w2;else if(align==='center')x0=x-(w1+w2)/2;
+  ctx.fillStyle=col;ctx.textAlign='left';ctx.font=size+'px '+FONT;ctx.fillText(pre+'τ',x0,y);ctx.font=Math.round(size*.72)+'px '+FONT;ctx.fillText('max',x0+w1,y+size*.22);}
+function draw(){
+  const fg=C('--fg'),mut=C('--muted'),line=C('--line'),bg=C('--bg'),cols=[C('--wire'),C('--accent'),'#12a5a5'],bad=C('--bad'),good=C('--good');
+  ctx.clearRect(0,0,cv.width,cv.height);ctx.lineJoin='round';ctx.lineCap='round';
+  for(const c of COLS){const W=c.x1-c.x0,mx=(c.x0+c.x1)/2,X=e=>c.x0+W*e/TAU;
+    ctx.textAlign='center';ctx.fillStyle=fg;ctx.font='600 20px '+FONT;ctx.fillText(c.title,mx,30);
+    ctx.fillStyle=mut;ctx.font='15px '+FONT;ctx.fillText(c.sub,mx,53);
+    // ----- currents -----
+    ctx.textAlign='left';ctx.fillStyle=fg;ctx.font='600 15px '+FONT;ctx.fillText('Current of each phase',c.x0,98);
+    ctx.fillStyle=bg;ctx.fillRect(c.x0,A0-AA-22,W,2*AA+44);
+    ctx.strokeStyle=line;ctx.lineWidth=1.5;ctx.strokeRect(c.x0,A0-AA-22,W,2*AA+44);
+    ctx.beginPath();ctx.moveTo(c.x0,A0);ctx.lineTo(c.x1,A0);ctx.stroke();
+    ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.textAlign='right';ctx.fillText('+I',c.x0-8,A0-AA+5);ctx.fillText('0',c.x0-8,A0+5);ctx.fillText('−I',c.x0-8,A0+AA+5);
+    for(let k=0;k<3;k++){ctx.strokeStyle=cols[k];ctx.lineWidth=k===0?3.5:2.2;ctx.globalAlpha=k===0?1:.55;ctx.beginPath();
+      let prev=null;for(let i=0;i<=350;i++){const e=TAU*i/350,v=cur(c.sw,k,e),x=X(e),y=A0-AA*v;
+        if(i===0)ctx.moveTo(x,y);else{if(c.sw&&prev!==v)ctx.lineTo(x,A0-AA*prev);ctx.lineTo(x,y);}prev=v;}
+      ctx.stroke();ctx.globalAlpha=1;}
+    // ----- torque -----
+    ctx.textAlign='left';ctx.fillStyle=fg;ctx.font='600 15px '+FONT;ctx.fillText('Total torque of the three phases',c.x0,345);
+    ctx.fillStyle=bg;ctx.fillRect(c.x0,T0-2.25*TS,W,2.25*TS);
+    ctx.strokeStyle=line;ctx.lineWidth=1.5;ctx.strokeRect(c.x0,T0-2.25*TS,W,2.25*TS);
+    ctx.font='14px '+FONT;
+    for(const v of [1,1.5,2]){ctx.strokeStyle=line;ctx.lineWidth=1;ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(c.x0,T0-v*TS);ctx.lineTo(c.x1,T0-v*TS);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=mut;ctx.textAlign='right';ctx.fillText(String(v),c.x0-8,T0-v*TS+5);}
+    ctx.fillStyle=mut;ctx.textAlign='right';ctx.fillText('0',c.x0-8,T0+5);
+    ctx.strokeStyle=c.sw?bad:good;ctx.lineWidth=3.5;ctx.beginPath();
+    for(let i=0;i<=350;i++){const e=TAU*i/350,x=X(e),y=T0-TS*tor(c.sw,e);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();
+    ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.textAlign='center';ctx.fillText('rotor angle: one pair of magnets passes',mx,T0+24);
+    // ----- cursor -----
+    const xc=X(ph);ctx.strokeStyle=fg;ctx.globalAlpha=.45;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(xc,A0-AA-22);ctx.lineTo(xc,A0+AA+22);ctx.moveTo(xc,T0-2.25*TS);ctx.lineTo(xc,T0);ctx.stroke();ctx.globalAlpha=1;
+    for(let k=0;k<3;k++){ctx.beginPath();ctx.arc(xc,A0-AA*cur(c.sw,k,ph),k===0?6:4.5,0,TAU);ctx.fillStyle=cols[k];ctx.fill();}
+    const tv=tor(c.sw,ph);ctx.beginPath();ctx.arc(xc,T0-TS*tv,6.5,0,TAU);ctx.fillStyle=c.sw?bad:good;ctx.fill();
+    // ----- read-out -----
+    tmax(mx,T0+52,'now: '+tv.toFixed(2)+' ',fg,17,'center');
+    ctx.fillStyle=c.sw?bad:good;ctx.font='600 15px '+FONT;ctx.textAlign='center';
+    ctx.fillText(c.sw?'rises and falls between 1.73 and 2':'1.5 at every angle',mx,T0-16);
+  }
+  // legend, once
+  ctx.font='14px '+FONT;ctx.textAlign='left';
+  const names=['phase U','phase V','phase W'];let lx=COLS[0].x0+2;
+  for(let k=0;k<3;k++){ctx.strokeStyle=cols[k];ctx.lineWidth=k===0?3.5:2.2;ctx.beginPath();ctx.moveTo(lx,300);ctx.lineTo(lx+26,300);ctx.stroke();ctx.fillStyle=mut;ctx.fillText(names[k],lx+32,305);lx+=118;}
+  ctx.fillStyle=mut;ctx.textAlign='left';ctx.save();ctx.translate(22,T0-1.1*TS);ctx.rotate(-Math.PI/2);ctx.textAlign='center';tmax(0,0,'torque, in units of ',mut,14,'center');ctx.restore();
+}
+const sl=document.getElementById('sm_ang');
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(playing&&vis){ph=(ph+dt*TAU/7)%TAU;sl.value=String(Math.round(ph/TAU*360));draw();}requestAnimationFrame(frame);}
+sl.addEventListener('input',()=>{playing=false;playB.textContent='Play';playB.setAttribute('aria-pressed','false');ph=TAU*Number(sl.value)/360;draw();});
+playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'Pause':'Play';playB.setAttribute('aria-pressed',String(playing));});
+new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+draw();requestAnimationFrame(frame);
+})();
 </script>
 
 </body>
