@@ -588,7 +588,18 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p class="small">The picture slows the switching down many thousand times, so that you can see it. It shows the current as a share of the largest current that could be reached. The steady current is the average voltage divided by the resistance of the coil. The picture leaves out the voltage that the rotating motor produces by itself. This voltage is called the <span class="k">back-EMF</span>, short for back electromotive force. It opposes the supply voltage, and it lowers the current at a high angular velocity.</p>
 
 <h4>Six transistors for three phases: the three-phase inverter</h4>
-<p>The motor has three phases. Each phase gets its own half-bridge, so the driver has six transistors. This circuit is called a <span class="k">three-phase inverter</span>. The three phases are joined to each other inside the motor. So a current that goes in through one pair comes back out through the other two. The microcontroller chooses the three duty cycles. This sets the three currents, and with them the torque. A small chip called the <span class="k">gate driver</span> sits between the microcontroller and the six transistors. It is needed because the pins of the microcontroller cannot give enough current to switch the transistors fast. Current sensors measure the coil currents and report them to the microcontroller. The microcontroller then corrects the duty cycles.</p>
+<p>The goal: give each of the three phases its own current, at every moment.</p>
+<p>The motor has three phases. We call them U, V and W. Each phase gets its own half-bridge. So the driver has three half-bridges, and that makes six transistors. This circuit is called a <span class="k">three-phase inverter</span>. It converts the steady voltage of the supply into three currents that rise and fall.</p>
+<p>Each half-bridge works as in the last picture. Its top switch is on for the share \(D\) of the time. This share sets the average voltage at its end of the coil. The three half-bridges have three separate duty cycles, \(D_U\), \(D_V\) and \(D_W\).</p>
+<p>The three coils are joined to each other inside the motor. In the picture they meet at one point. A current that enters this point through one coil must leave it through the other two. So the three currents always add up to zero:</p>
+\[I_U + I_V + I_W = 0\]
+<p>A current flows from a phase with a higher average voltage to a phase with a lower one. To drive current into phase U, the microcontroller raises \(D_U\) and lowers the other two. To turn the rotor, it lets the three duty cycles rise and fall one after the other, each a third of a cycle behind the one before. The three currents then follow in the same order.</p>
+<div class="fig">
+  <canvas id="inv_cv" width="900" height="560" role="img" aria-label="Six switches in three pairs between the plus and the minus of the supply. The middle of each pair is joined to one coil of the motor, and the three coils meet at one point. The switches of each pair flip quickly. The share of time that each top switch is on rises and falls, and the three coil currents rise and fall with it, one after the other. The three currents always add up to zero."></canvas>
+  <div class="cap" id="inv_cap">Each pair of switches flips quickly. Watch the share of time that each top switch is on. It is written above the pair as \(D\). Dots on a wire show the average current of that phase. Dots that move to the right carry current into the motor, and dots that move to the left bring it back. The curves below show the three currents. At every moment they add up to zero. The picture slows the switching down many thousand times, and it leaves out the back-EMF.</div>
+  <div class="ctl"><button id="inv_play" aria-pressed="true">Pause</button><label for="inv_ang" style="display:flex;align-items:center;gap:8px;flex:1 1 260px">Electrical angle <input id="inv_ang" type="range" min="0" max="360" step="1" value="0" style="flex:1 1 auto;min-width:120px" aria-label="Electrical angle of the rotor"></label></div>
+</div>
+<p>Two more parts belong to this circuit. A small chip called the <span class="k">gate driver</span> sits between the microcontroller and the six transistors. It is needed because the pins of the microcontroller cannot give enough current to switch the transistors fast. Current sensors measure the coil currents and report them to the microcontroller. The microcontroller then corrects the duty cycles.</p>
 
 <h4>The power input</h4>
 <p>Two thick wires bring a steady DC voltage to the joint. This is the <span class="k">supply bus</span>, and all joints share it. On the RobStride arm we read 47.6 to 49.0 V on it. The RS-06 is rated for 48 V. Capacitors sit beside the switches. They supply the sudden pulses of current at each switching.</p>
@@ -3689,6 +3700,84 @@ function draw(){
 function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(playing&&vis){th=(th+dt*0.6)%TAU;sa.value=Math.round(th*180/Math.PI);draw();}requestAnimationFrame(frame);}
 sa.addEventListener('input',()=>{th=sa.value*Math.PI/180;playing=false;playB.textContent='Play';playB.setAttribute('aria-pressed','false');draw();});
 ss.addEventListener('input',draw);
+playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'Pause':'Play';playB.setAttribute('aria-pressed',String(playing));});
+new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+draw();requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+(function(){
+const cv=document.getElementById('inv_cv');if(!cv)return;
+const ctx=cv.getContext('2d'),playB=document.getElementById('inv_play'),sa=document.getElementById('inv_ang');
+const C=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',TAU=Math.PI*2;
+let th=0,t=0,playing=true,vis=false,last=performance.now();
+const YP=62,YM=318,LX=[130,270,410],MY=[150,190,230],NAMES=['U','V','W'],TX=540,TY=[112,190,268],CX0=625,SX=810,SY=190;
+const GX0=70,GX1=600,GY=445,GA=50;
+function sw(x,y0,y1,on,col,mut){ // a switch between two points on a vertical wire
+  const m=(y0+y1)/2,a=m-22,b=m+22;ctx.strokeStyle=on?col:mut;ctx.lineWidth=on?4:3;
+  ctx.beginPath();ctx.moveTo(x,y0);ctx.lineTo(x,a);ctx.moveTo(x,b);ctx.lineTo(x,y1);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x,b);if(on)ctx.lineTo(x,a);else ctx.lineTo(x+22,a+6);ctx.stroke();
+  ctx.fillStyle=on?col:mut;[a,b].forEach(y=>{ctx.beginPath();ctx.arc(x,y,4.5,0,TAU);ctx.fill();});}
+function coil(x0,y0,x1,y1,col){const n=5,dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,px=-uy,py=ux,s0=.12,s1=.88;
+  ctx.strokeStyle=col;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0+dx*s0,y0+dy*s0);
+  for(let i=0;i<n;i++){const a=s0+(s1-s0)*i/n,b=s0+(s1-s0)*(i+1)/n,m=(a+b)/2;
+    ctx.quadraticCurveTo(x0+dx*m+px*30,y0+dy*m+py*30,x0+dx*b,y0+dy*b);}
+  ctx.lineTo(x1,y1);ctx.stroke();}
+const sg=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2);
+function draw(){
+  const fg=C('--fg'),mut=C('--muted'),line=C('--line'),panel=C('--panel'),cols=[C('--wire'),C('--accent'),'#12a5a5'];
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);ctx.lineCap='round';ctx.lineJoin='round';
+  const cur=[0,1,2].map(k=>Math.sin(th-k*TAU/3)),D=cur.map(c=>.5+.4*c);
+  const car=1-Math.abs(((t/0.9)%1)*2-1);          // slow triangle wave, 0..1
+  // supply rails
+  ctx.strokeStyle=fg;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(60,YP);ctx.lineTo(470,YP);ctx.moveTo(60,YM);ctx.lineTo(470,YM);ctx.stroke();
+  ctx.fillStyle=fg;ctx.font='600 16px '+FONT;ctx.textAlign='left';ctx.fillText('+ supply',22,YP-12);ctx.fillText('− supply',22,YM+26);
+  // phase wires first (they pass over the pairs to their right)
+  for(let k=0;k<3;k++){ctx.strokeStyle=panel;ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(LX[k]+8,MY[k]);ctx.lineTo(TX,MY[k]);ctx.stroke();}
+  for(let k=0;k<3;k++){const x=LX[k],on=D[k]>car;
+    sw(x,YP,MY[k],on,cols[k],mut);sw(x,MY[k],YM,!on,cols[k],mut);
+    ctx.fillStyle=cols[k];ctx.font='700 17px '+FONT;ctx.textAlign='center';ctx.fillText(NAMES[k],x-34,MY[k]+6);
+    ctx.font='600 15px '+FONT;ctx.fillText('D = '+D[k].toFixed(2),x,YP-34);
+    // bar: share of time the top switch is on
+    ctx.fillStyle=line;ctx.fillRect(x-38,YP-26,76,8);ctx.fillStyle=cols[k];ctx.fillRect(x-38,YP-26,76*D[k],8);
+    ctx.fillStyle=mut;ctx.font='13px '+FONT;ctx.textAlign='left';ctx.fillText(on?'top on':'bottom on',x+12,on?YP+24:YM-12);
+  }
+  for(let k=0;k<3;k++){ // wire over a halo, the coil, and the dots
+    ctx.strokeStyle=panel;ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(LX[k]+10,MY[k]);ctx.lineTo(TX,MY[k]);ctx.stroke();
+    ctx.strokeStyle=cols[k];ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(LX[k],MY[k]);ctx.lineTo(TX,MY[k]);ctx.lineTo(TX,TY[k]);ctx.lineTo(CX0,TY[k]);ctx.stroke();
+    ctx.fillStyle=cols[k];ctx.beginPath();ctx.arc(LX[k],MY[k],6,0,TAU);ctx.fill();
+    coil(CX0,TY[k],SX,SY,cols[k]);
+    const x0=LX[k]+16,len=TX-x0,gap=34,off=((ph[k]%gap)+gap)%gap;
+    ctx.fillStyle=fg;for(let s=off;s<len;s+=gap){ctx.globalAlpha=Math.min(1,.25+Math.abs(cur[k]));ctx.beginPath();ctx.arc(x0+s,MY[k],4,0,TAU);ctx.fill();}ctx.globalAlpha=1;
+    ctx.fillStyle=cols[k];ctx.font='600 15px '+FONT;ctx.textAlign='left';
+  }
+  ctx.fillStyle=fg;ctx.beginPath();ctx.arc(SX,SY,7,0,TAU);ctx.fill();
+  ctx.font='600 15px '+FONT;ctx.textAlign='center';ctx.fillText('the motor: three coils',715,YP-12);
+  ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.fillText('the coils meet at the black dot',715,312);
+  // currents as numbers, beside the motor
+  ctx.textAlign='left';ctx.font='600 16px '+FONT;
+  for(let k=0;k<3;k++){ctx.fillStyle=cols[k];ctx.fillText('I'+NAMES[k]+' = '+sg(cur[k]),670,408+k*26);}
+  ctx.fillStyle=fg;ctx.fillText('sum = '+sg(cur[0]+cur[1]+cur[2]).replace('−0.00','+0.00'),670,408+3*26+6);
+  // ---- the three currents against the electrical angle
+  ctx.strokeStyle=line;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(GX0,GY);ctx.lineTo(GX1,GY);ctx.moveTo(GX0,GY-GA-8);ctx.lineTo(GX0,GY+GA+8);ctx.stroke();
+  ctx.fillStyle=fg;ctx.font='600 15px '+FONT;ctx.textAlign='left';ctx.fillText('Current of each phase, as a share of the largest current',GX0,GY-GA-18);
+  for(let k=0;k<3;k++){ctx.strokeStyle=cols[k];ctx.lineWidth=3;ctx.beginPath();
+    for(let i=0;i<=180;i++){const a=i/180*TAU,X=GX0+(GX1-GX0)*i/180,Y=GY-GA*Math.sin(a-k*TAU/3);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}ctx.stroke();}
+  const px=GX0+(GX1-GX0)*th/TAU;ctx.setLineDash([4,5]);ctx.strokeStyle=mut;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(px,GY-GA-8);ctx.lineTo(px,GY+GA+8);ctx.stroke();ctx.setLineDash([]);
+  for(let k=0;k<3;k++){ctx.fillStyle=cols[k];ctx.beginPath();ctx.arc(px,GY-GA*cur[k],6.5,0,TAU);ctx.fill();ctx.strokeStyle=panel;ctx.lineWidth=2;ctx.stroke();}
+  ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.textAlign='center';
+  for(let d=0;d<=360;d+=90)ctx.fillText(d+'°',GX0+(GX1-GX0)*d/360,GY+GA+26);
+  ctx.fillText('electrical angle',(GX0+GX1)/2,GY+GA+48);
+}
+const ph=[0,0,0];
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;
+  if(vis){t+=dt;for(let k=0;k<3;k++)ph[k]+=dt*70*Math.sin(th-k*TAU/3);
+    if(playing){th=(th+dt*0.45)%TAU;sa.value=Math.round(th*180/Math.PI);}draw();}
+  requestAnimationFrame(frame);}
+sa.addEventListener('input',()=>{th=sa.value*Math.PI/180;playing=false;playB.textContent='Play';playB.setAttribute('aria-pressed','false');draw();});
 playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'Pause':'Play';playB.setAttribute('aria-pressed',String(playing));});
 new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
