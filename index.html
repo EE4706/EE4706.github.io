@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
 <style>
 :root{
-  --bg:#efe7d8;--bg-rgb:239,231,216;--navy:#efe7d8;--navy-rgb:239,231,216;--fg:#27241f;--muted:#5d564c;--faint:#8b8376;--line:#d8cdb9;--card:#f8f3e9;--tint:#e6dccb;
-  --accent:#27241f;--accent-strong:#5d564c;--teal:#8b8376;--foot:#27241f;--foot-fg:#f4eee2;--foot-muted:#b3a999;--scene:#efe7d8;--on-dark:#5d564c;
+  --bg:#f6f4ef;--bg-rgb:246,244,239;--navy:#f6f4ef;--navy-rgb:246,244,239;--fg:#25231f;--muted:#5c5750;--faint:#777268;--line:#e1ddd4;--card:#ffffff;--tint:#eeebe5;
+  --accent:#25231f;--accent-strong:#5c5750;--teal:#777268;--foot:#25231f;--foot-fg:#f6f4ef;--foot-muted:#b0aba1;--scene:#f6f4ef;--on-dark:#5c5750;
   color-scheme:light}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -224,17 +224,17 @@ button{font:inherit;color:inherit}
 .hero::after{background:linear-gradient(90deg,rgba(var(--bg-rgb),1) 0,rgba(var(--bg-rgb),1) 37%,rgba(var(--bg-rgb),0) 43%)}
 .copy{color:var(--fg)}
 .ctop .mono{color:var(--muted)}.ctop .mono::before{background:var(--faint)}
-.copy h1 em{color:#6f675b}
+.copy h1 em{color:#6b665e}
 .copy .lead{color:var(--fg)}.copy .goal{color:var(--muted)}
-.btn.solid{background:var(--fg);color:#f4eee2}.btn.solid:hover{background:#000;color:#fff}
-.btn.line{border-color:var(--fg);color:var(--fg);background:transparent}.btn.line:hover{background:rgba(39,36,31,.07);border-color:var(--fg)}
+.btn.solid{background:var(--fg);color:#f6f4ef}.btn.solid:hover{background:#000;color:#fff}
+.btn.line{border-color:var(--fg);color:var(--fg);background:transparent}.btn.line:hover{background:rgba(37,35,31,.07);border-color:var(--fg)}
 .say{display:none}
 .under{position:relative;z-index:3;background:var(--bg);border-top:1px solid var(--line);padding-top:10px;padding-bottom:10px}
 .under .in{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 16px}
 .ask{position:static;right:auto;bottom:auto;max-width:none;padding:0;border:0;border-radius:0;background:none;backdrop-filter:none;box-shadow:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:var(--fg)}
 .ask b{color:var(--faint);font-weight:500;font-size:11px;margin-right:4px}
 .ask button{height:34px;padding:0 12px;border-radius:5px;border:1.5px solid var(--fg);background:transparent;color:var(--fg)}
-.ask button:hover{background:var(--fg);border-color:var(--fg);color:#f4eee2}
+.ask button:hover{background:var(--fg);border-color:var(--fg);color:#f6f4ef}
 .ask span{color:var(--muted)}
 .sub{position:absolute;right:max(22px,env(safe-area-inset-right,0px));bottom:calc(100% + 14px);max-width:min(560px,calc(100% - 44px));padding:8px 14px;border-radius:6px;background:rgba(var(--bg-rgb),.9);color:var(--fg);font-size:15px;line-height:1.4;font-weight:500;pointer-events:none;opacity:0;transition:opacity .35s;display:flex;flex-wrap:wrap;gap:2px 18px}
 .sub.on{opacity:1}
@@ -244,10 +244,10 @@ button{font:inherit;color:inherit}
 .path .mono,.facts .mono{color:var(--muted)}
 .row.on{box-shadow:inset 3px 0 0 var(--fg)}
 .more .with{border-left-color:var(--faint)}
-.more a.open{background:var(--fg);color:#f4eee2}.more a.open:hover{background:#000;color:#fff}
-.viewer{box-shadow:0 30px 60px -36px rgba(39,36,31,.45)}
+.more a.open{background:var(--fg);color:#f6f4ef}.more a.open:hover{background:#000;color:#fff}
+.viewer{box-shadow:0 30px 60px -36px rgba(37,35,31,.45)}
 .viewer .tag{color:var(--muted)}
-.viewer .nav button:hover{background:var(--fg);border-color:var(--fg);color:#f4eee2}
+.viewer .nav button:hover{background:var(--fg);border-color:var(--fg);color:#f6f4ef}
 .viewer .cap b{color:var(--muted)}
 .fact span{border-top-color:var(--fg)}
 @media (max-width:1100px) and (max-aspect-ratio:23/20),(max-width:900px){
@@ -568,19 +568,19 @@ button{font:inherit;color:inherit}
     for (const sx of [-1, 1]) mesh(roundBox(0.02, 0.06, d - 0.2, 0.004, 2), white, room).position.set(cx + sx * (w / 2 - 0.08), -DESK.t - 0.03, cz);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const leg = mesh(new THREE.CylinderGeometry(0.024, 0.015, DESK.h - DESK.t, 20), birch, room); leg.position.set(cx + sx * (w / 2 - 0.09), -DESK.t - (DESK.h - DESK.t) / 2, cz + sz * (d / 2 - 0.09)); leg.rotation.z = -sx * 0.045; leg.rotation.x = sz * 0.045; }
   }
-  const floorMat = new THREE.MeshStandardMaterial({ color: lin(0xe0d5c2), roughness: 0.85 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: lin(0xe4e0d8), roughness: 0.85 });
   { const fl = mesh(new THREE.CircleGeometry(3.4, 64), floorMat, room); fl.rotation.x = -Math.PI / 2; fl.position.set(0.3, -DESK.h, 0); fl.castShadow = false;
-    const rug = mesh(new THREE.CircleGeometry(1.35, 64), new THREE.MeshStandardMaterial({ color: lin(0xc9bca6), roughness: 1 }), room); rug.rotation.x = -Math.PI / 2; rug.position.set(0.35, -DESK.h + 0.004, 0.05); rug.castShadow = false; }
+    const rug = mesh(new THREE.CircleGeometry(1.35, 64), new THREE.MeshStandardMaterial({ color: lin(0xd3cec4), roughness: 1 }), room); rug.rotation.x = -Math.PI / 2; rug.position.set(0.35, -DESK.h + 0.004, 0.05); rug.castShadow = false; }
   // the room behind: painted small and enlarged, so it is soft, as if out of focus. A large window with sky and green, a shelf with books and a picture, plants
   function paintRoom(g, W, H) {
     const s = document.createElement('canvas'); s.width = 1600; s.height = 500; const c = s.getContext('2d'), w = 1600, h = 500, X = u => u * w, Y = v => (1 - v) * h;
     const box = (u0, v0, u1, v1, col) => { c.fillStyle = col; c.fillRect(X(u0), Y(v1), X(u1) - X(u0), Y(v0) - Y(v1)); };
     const blob = (u, v, ru, rv, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(X(u), Y(v), ru * w, rv * h, 0, 0, 7); c.fill(); };
-    let gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#efe7d8'); gr.addColorStop(1, '#efe7d8'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    let gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#f6f4ef'); gr.addColorStop(1, '#f6f4ef'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
     box(0, 0, 1, 0.035, '#ffffff');
     for (const u0 of [0.684]) {      // the window: u from 0.50 to 0.84. Outside: lawn and a path, far hills and houses, trees with trunks and leaves, sky with clouds
       const u1 = u0 + 0.156, v0 = 0.15, v1 = 0.9; let k = 7; const rn = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
-      gr = c.createLinearGradient(0, Y(v1), 0, Y(0.3)); gr.addColorStop(0, '#7fb6ea'); gr.addColorStop(0.55, '#a9d0f4'); gr.addColorStop(1, '#dcedfb'); c.fillStyle = gr; c.fillRect(X(u0), Y(v1), X(u1) - X(u0), Y(v0) - Y(v1));
+      gr = c.createLinearGradient(0, Y(v1), 0, Y(0.3)); gr.addColorStop(0, '#8fc0ee'); gr.addColorStop(0.45, '#c3dff7'); gr.addColorStop(0.8, '#f1f8fe'); gr.addColorStop(1, '#ffffff'); c.fillStyle = gr; c.fillRect(X(u0), Y(v1), X(u1) - X(u0), Y(v0) - Y(v1));
       c.save(); c.beginPath(); c.rect(X(u0), Y(v1), X(u1) - X(u0), Y(v0) - Y(v1)); c.clip();
       const puff = (u, v, ru, rv, a) => { const g2 = c.createRadialGradient(X(u), Y(v), 0, X(u), Y(v), ru * w); g2.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g2.addColorStop(0.6, 'rgba(255,255,255,' + a * 0.75 + ')'); g2.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g2; c.save(); c.translate(X(u), Y(v)); c.scale(1, rv * h / (ru * w)); c.translate(-X(u), -Y(v)); c.beginPath(); c.arc(X(u), Y(v), ru * w, 0, 7); c.fill(); c.restore(); };
       for (const [u, v, n] of [[0.05, 0.62, 6], [0.2, 0.74, 7], [0.3, 0.6, 5], [0.12, 0.84, 5]]) for (let i = 0; i < n; i++) puff(u0 + u + (i - n / 2) * 0.012 + rn() * 0.006, v + rn() * 0.03 - (i === 0 || i === n - 1 ? 0.012 : 0), 0.016 + rn() * 0.012, 0.03 + rn() * 0.02, 0.95);
@@ -596,7 +596,7 @@ button{font:inherit;color:inherit}
       for (let i = 0; i < 3; i++) tree(u0 + 0.025 + i * 0.062 + rn() * 0.015, 0.2 + rn() * 0.02, 0.27 + rn() * 0.05, 0.02 + rn() * 0.005, i % 2 === 0);
       gr = c.createLinearGradient(0, Y(0.25), 0, Y(0.15)); gr.addColorStop(0, '#47694b'); gr.addColorStop(1, '#2e4a36'); c.fillStyle = gr; c.beginPath(); c.moveTo(X(u0), Y(0.15)); for (let u = 0; u <= 0.345; u += 0.004) c.lineTo(X(u0 + u), Y(0.215 + 0.012 * Math.sin(u * 140) + 0.008 * Math.sin(u * 61))); c.lineTo(X(u1), Y(0.15)); c.fill();
       for (let q = 0; q < 500; q++) { c.fillStyle = rn() < 0.5 ? 'rgba(150,180,130,.3)' : 'rgba(14,40,26,.3)'; c.beginPath(); c.ellipse(X(u0 + rn() * 0.34), Y(0.155 + rn() * 0.06), 0.002 * w, 0.003 * h, rn() * 3, 0, 7); c.fill(); }
-      c.restore(); c.fillStyle = 'rgba(240,236,224,.06)'; c.fillRect(X(u0), Y(v1), X(u1) - X(u0), Y(v0) - Y(v1));
+      c.restore(); { const wx = X(u0), wy = Y(v1), ww = X(u1) - X(u0), wh = Y(v0) - Y(v1), t1 = document.createElement('canvas'); t1.width = 26; t1.height = 38; const tg = t1.getContext('2d'); tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = 'high'; tg.drawImage(s, wx, wy, ww, wh, 0, 0, 26, 38); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(t1, 0, 0, 26, 38, wx - 2, wy - 2, ww + 4, wh + 4); let hz = c.createLinearGradient(0, Y(0.42), 0, Y(0.22)); hz.addColorStop(0, 'rgba(255,255,255,0)'); hz.addColorStop(0.45, 'rgba(255,255,255,.34)'); hz.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = hz; c.fillRect(wx, wy, ww, wh); hz = c.createLinearGradient(0, Y(0.62), 0, Y(0.36)); hz.addColorStop(0, 'rgba(255,255,255,.0)'); hz.addColorStop(1, 'rgba(255,255,255,.18)'); c.fillStyle = hz; c.fillRect(wx, wy, ww, wh); } c.fillStyle = 'rgba(255,255,255,.04)'; c.fillRect(X(u0), Y(v1), X(u1) - X(u0), Y(v0) - Y(v1));
       c.restore();
       gr = c.createLinearGradient(X(u0 - 0.03), 0, X(u0 + 0.012), 0); gr.addColorStop(0, 'rgba(255,255,255,.97)'); gr.addColorStop(1, 'rgba(255,255,255,.7)'); c.fillStyle = gr; c.fillRect(X(u0 - 0.03), Y(0.96), X(0.042), Y(0.06) - Y(0.96));
       gr = c.createLinearGradient(X(u1 - 0.012), 0, X(u1 + 0.03), 0); gr.addColorStop(0, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,.97)'); c.fillStyle = gr; c.fillRect(X(u1 - 0.012), Y(0.96), X(0.042), Y(0.06) - Y(0.96));
@@ -625,7 +625,7 @@ button{font:inherit;color:inherit}
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 3.4, 72, 1, true), wallMat); wall.position.set(0.3, -DESK.h + 1.7, 0); wall.rotation.y = 1.86; room.add(wall);
 
   { // the frame of the window, in 3D in front of the painted view: a sill, a top rail, posts
-    const fr = new THREE.MeshStandardMaterial({ color: lin(0x3b3027), roughness: 0.5, metalness: 0.35 }), R = 3.36, t0 = 2.8637, t1 = 3.8439, y0 = -DESK.h + 0.15 * 3.4, y1 = -DESK.h + 0.9 * 3.4, win = new THREE.Group(); win.position.set(0.3, 0, 0); room.add(win);
+    const fr = new THREE.MeshStandardMaterial({ color: lin(0x8e877c), roughness: 0.6, metalness: 0.1 }), R = 3.36, t0 = 2.8637, t1 = 3.8439, y0 = -DESK.h + 0.15 * 3.4, y1 = -DESK.h + 0.9 * 3.4, win = new THREE.Group(); win.position.set(0.3, 0, 0); room.add(win);
     const ring = (pts) => { const m = mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 64, t0 - 0.01, t1 - t0 + 0.02), fr, win); m.material.side = THREE.DoubleSide; return m; };
     ring([[R + 0.04, y0 - 0.06], [R - 0.2, y0 - 0.06], [R - 0.2, y0 - 0.02], [R - 0.19, y0], [R + 0.04, y0]]);
     ring([[R + 0.04, y0], [R - 0.06, y0], [R - 0.06, y0 + 0.07], [R + 0.04, y0 + 0.07]]);
@@ -709,7 +709,7 @@ button{font:inherit;color:inherit}
   function moveDust() {}
 
   /* ---------- the light of the day: p goes from morning (0) through midday (0.5) to late afternoon (1); k is 1 for viewers with a dark theme, who get dusk ---------- */
-  const SUNP = [V(-1.5, 1.5, -1.7), V(-0.3, 2.6, -1.2), V(1.0, 1.3, -1.9)], SUNC = [lin(0xfff3e2), lin(0xfff8ee), lin(0xffedd6)], SKYC = [lin(0xf2f1ee), lin(0xf4f3f0), lin(0xf4efe8)];
+  const SUNP = [V(-1.5, 1.5, -1.7), V(-0.3, 2.6, -1.2), V(1.0, 1.3, -1.9)], SUNC = [lin(0xffeccf), lin(0xfff3df), lin(0xffe6c6)], SKYC = [lin(0xf2f1ee), lin(0xf4f3f0), lin(0xf4efe8)];
   const TINT = [new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1)], SUNI = [2.7, 2.9, 2.75], HEMI = [0.27, 0.3, 0.27];
   const DUSKSUN = lin(0xff9668), DUSKSKY = lin(0x7c83c4), BGDAY = lin(0xf4f1ea), BGDUSK = lin(0x232842), _ca = new THREE.Color();
   let armK = 1, duskK = 0;
@@ -860,10 +860,10 @@ button{font:inherit;color:inherit}
 
   /* ---------- the two hands ---------- */
   const skin = new THREE.MeshPhysicalMaterial({ color: lin(0xe3bca6), roughness: 0.62, metalness: 0, sheen: new THREE.Color(0.2, 0.09, 0.06) });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: lin(0xcfc3ae), roughness: 0.95, bumpMap: knitTex, bumpScale: 0.0012 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: lin(0xd6d1c7), roughness: 0.95, bumpMap: knitTex, bumpScale: 0.0012 });
   const nailMat = new THREE.MeshPhysicalMaterial({ color: lin(0xf1cdbd), roughness: 0.25, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.25 });
   const ribTex = canvasTex(64, 64, (g, n) => { for (let x = 0; x < n; x++) { const v = Math.round(128 + 110 * Math.sin(x / n * Math.PI * 2 * 4)); g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(x, 0, 1, n); } }, false, [14, 1]);
-  const cuffMat = new THREE.MeshStandardMaterial({ color: lin(0xc2b59e), roughness: 0.95, bumpMap: ribTex, bumpScale: 0.0012 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: lin(0xc9c3b8), roughness: 0.95, bumpMap: ribTex, bumpScale: 0.0012 });
   function taper(g, f) { const P = g.attributes.position, a = V(0, 0, 0); for (let i = 0; i < P.count; i++) { a.fromBufferAttribute(P, i); f(a); P.setXYZ(i, a.x, a.y, a.z); } g.computeVertexNormals(); return g; }
   const skinTip = new THREE.MeshPhysicalMaterial({ color: lin(0xe6b3a0), roughness: 0.58, metalness: 0, sheen: new THREE.Color(0.25, 0.08, 0.06) }), skinDark = new THREE.MeshStandardMaterial({ color: lin(0xd9ab92), roughness: 0.8, transparent: true, opacity: 0.0 });
   function makeHand(left) {              // a right hand: the thumb is on the -z side, the back of the hand is +y, the fingers point along +x
