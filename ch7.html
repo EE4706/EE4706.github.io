@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>How does the robot learn a skill? Imitation learning</title>
+<meta name="claude:search" content="Chapter 7 of a course book on building a robot arm. It teaches imitation learning from zero: what a policy is, how demonstrations are recorded, supervised learning with a loss and gradient descent, neural networks, behaviour cloning, compounding errors and DAgger, action chunking and diffusion policy, with interactive figures and two builds on a real arm.">
+<style>
+  :root{
+    --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
+    --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
+    color-scheme:light}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+    --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
+    --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
+    color-scheme:dark}}
+  :root[data-theme=dark]{--bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
+    --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  main{max-width:760px;margin:0 auto;
+    padding:30px max(16px,env(safe-area-inset-left,0px)) 90px max(16px,env(safe-area-inset-right,0px))}
+  h1{font-size:30px;line-height:1.2;margin:0 0 .25em;letter-spacing:-.02em;text-wrap:balance}
+  h2{font-size:23px;margin:2.4em 0 .5em;letter-spacing:-.01em;text-wrap:balance}
+  h2 .num{color:var(--accent);font-variant-numeric:tabular-nums}
+  h3{font-size:18px;margin:1.8em 0 .4em}
+  p{margin:.7em 0}
+  .lead{font-size:18px;color:var(--muted);margin:.2em 0 0}
+  .byline{color:var(--muted);font-size:14px;margin:.4em 0 0}
+  b{font-weight:650}
+  .k{font-weight:650}
+  .kN{color:var(--n)}.kS{color:var(--s)}.kG{color:var(--good)}.kB{color:var(--bad)}.kW{color:var(--wire)}.kA{color:var(--accent)}
+  code{background:var(--panel2);border-radius:5px;padding:1px 5px;font:14px ui-monospace,Menlo,Consolas,monospace}
+  .fig{margin:22px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 12px 14px}
+  .fig canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:manipulation}
+  .cap{font-size:15px;min-height:2.6em;margin:12px 4px 2px;color:var(--fg)}
+  .ctl{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:12px 2px 2px}
+  button{font:inherit;font-weight:600;color:var(--fg);background:var(--panel2);
+    border:1px solid var(--line);border-radius:9px;padding:8px 14px;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+  .sl{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+  .sl input[type=range]{accent-color:var(--accent);max-width:170px}
+  .pushr{margin-left:auto}
+  .callout{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:10px;padding:2px 16px;margin:18px 0}
+  .honest{border-left-color:var(--muted)}
+  ul,ol{padding-left:22px}li{margin:.35em 0}
+  .toc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 18px;margin:22px 0}
+  .toc a{color:var(--fg);text-decoration:none}.toc a:hover{text-decoration:underline}
+  .toc ol{margin:.4em 0;padding-left:20px}
+  .small{font-size:14px;color:var(--muted)}
+  hr{border:none;border-top:1px solid var(--line);margin:2.4em 0}
+  .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--accent);background:var(--panel2);border-radius:6px;padding:2px 8px;vertical-align:middle}
+
+.eqn{font-family:Georgia,"Times New Roman",serif;font-size:1.3em;text-align:center;margin:.8em 0;letter-spacing:.02em}
+.eqn i{font-style:italic}
+
+
+table.cmp_tbl{width:100%;border-collapse:collapse;font-size:15px;margin:16px 0}
+table.cmp_tbl th,table.cmp_tbl td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+table.cmp_tbl th{color:var(--muted);font-weight:650}
+table.cmp_tbl td:first-child{font-weight:600;white-space:nowrap}
+td.cmp_good{color:var(--good)}td.cmp_bad{color:var(--bad)}
+@media(max-width:600px){table.cmp_tbl td:first-child{white-space:normal}}
+
+
+pre.code{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:14px;line-height:1.45}
+pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+
+
+  mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:.7em 0!important}
+  mjx-container{font-size:108%!important}
+  .part{margin:3.2em 0 0;padding:16px 18px;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;background:var(--panel)}
+  .part h2{margin:.1em 0 .3em;font-size:27px}
+  .part p{margin:.4em 0}
+  .fig svg{max-width:100%}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"]]},svg:{fontCache:"global"},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code","canvas"]}};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js" async></script>
+<main>
+  <h1>Chapter 7. How does the robot learn a skill? Imitation learning</h1>
+
+<style>
+.goal{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:6px 18px 10px;margin:14px 0}
+.goal p{margin:.55em 0}
+.goal ul{margin:.2em 0 .4em}
+.flowidx{margin:18px 0 8px;display:flex;flex-direction:column;align-items:stretch}
+.flowidx .fb{border:2px solid var(--line);background:var(--panel);border-radius:14px;padding:10px 16px}
+.flowidx .fb.plain{text-align:center}
+.flowidx .fb.prob{border-color:var(--accent)}
+.flowidx .fb.end{border-color:var(--good);text-align:center;font-weight:700;color:var(--good)}
+.flowidx .fb .tg{display:inline-block;font-size:.8em;font-weight:700;color:#fff;background:var(--s);border-radius:999px;padding:1px 10px;margin-right:8px;white-space:nowrap}
+.flowidx .fb .tt{font-weight:700}
+.flowidx .fb .tt a{color:inherit;text-decoration:none}
+.flowidx .fb .q{margin:.25em 0 .2em}
+.flowidx .fb ul{list-style:none;margin:.45em 0 0;padding:0;display:flex;flex-direction:column;gap:0;font-size:.93em}
+.flowidx .fb ul li{margin:0;padding:1px 0;line-height:1.45}
+.flowidx .fb ul a{text-decoration:none;color:var(--s)}
+.flowidx .fb ul a:hover,.flowidx .fb .tt a:hover{text-decoration:underline}
+.flowidx .ar{text-align:center;line-height:1;font-size:1.25em;padding:3px 0;color:var(--muted)}
+</style>
+<div class="goal" id="overview">
+<p><b>The robot so far.</b> The arm has joints that hold an angle (Chapter 1). It computes the position of its hand (Chapter 2) and the torque of each joint (Chapter 3). It follows a planned trajectory (Chapter 4). It has a camera (Chapter 5), and it finds an object in the image and moves the hand to it (Chapter 6).</p>
+<p><b>The problem.</b> Every one of these abilities is a rule that we wrote by hand. A new task needs new rules. Some tasks, such as folding a cloth, have no rule that anyone can write down. But a person can show the task to the robot by doing it.</p>
+<p><b>What we need.</b> We need a way to turn recorded demonstrations into a rule that the robot can run. The rule is called a <span class="k">policy</span>. Learning a policy from demonstrations is called <span class="k">imitation learning</span>.</p>
+<p><b>At the end of this chapter you can:</b></p>
+<ul>
+  <li>say what a policy is, and record demonstrations for it on the real arm;</li>
+  <li>fit a model with one and with two parameters by gradient descent, by hand, and choose the learning rate;</li>
+  <li>explain what a neural network computes, and why we keep test data apart from training data;</li>
+  <li>train a policy by behaviour cloning, run it on the arm, and measure its success rate;</li>
+  <li>explain why the errors of a cloned policy compound, and how DAgger, action chunking and a diffusion policy each deal with a weakness of behaviour cloning.</li>
+</ul>
+</div>
+<p>The chapter goes through these sections in order. Each box is one section.</p>
+<div class="flowidx" role="navigation" aria-label="The flow of this chapter. Each box is one section and links to it.">
+<div class="fb plain prob"><span class="tt" style="color:var(--accent)">The problem</span><div class="q">for every new task we must write new rules by hand; the robot cannot learn a skill from being shown</div></div>
+<div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 1</span><span class="tt"><a href="#sec1">The symbols of this chapter</a></span><div class="q">One picture, every symbol defined once.</div>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 2</span><span class="tt"><a href="#part0">How a living body does it</a></span><div class="q">A person learns a movement by watching and by practice. What does the watching give?</div>
+<ul><li><a href="#body_imit">2.1 Learning by watching and by practice</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 3</span><span class="tt"><a href="#part1">The policy and the demonstrations</a></span><div class="q">What exactly must the robot learn, and what do we give it to learn from?</div>
+<ul><li><a href="#pol_what">3.1 The policy: from an observation to an action</a></li><li><a href="#pol_demo">3.2 Demonstrations: recording what an expert does</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 4</span><span class="tt"><a href="#part2">Supervised learning</a></span><div class="q">We have pairs of an input and a desired output. How do we find a function that fits them?</div>
+<ul><li><a href="#sl_one">4.1 A model with one parameter, and its loss</a></li><li><a href="#sl_gd">4.2 Gradient descent and the learning rate</a></li><li><a href="#sl_two">4.3 Two parameters: the gradient</a></li><li><a href="#sl_test">4.4 Training data and test data</a></li><li><a href="#sl_nn">4.5 A neural network as a function</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 5</span><span class="tt"><a href="#part3">Behaviour cloning</a></span><div class="q">How do demonstrations become a policy, and why does the policy fail on the robot?</div>
+<ul><li><a href="#bc_obj">5.1 Behaviour cloning: supervised learning of a policy</a></li><li><a href="#bc_build1">5.2 Build 1: record demonstrations and train a policy</a></li><li><a href="#bc_fail">5.3 Why a cloned policy fails: compounding errors</a></li><li><a href="#bc_dagger">5.4 DAgger: data from the states that the policy visits</a></li><li><a href="#bc_build2">5.5 Build 2: run the policy and measure its success rate</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 6</span><span class="tt"><a href="#part4">Advanced topics</a></span><div class="q">Demonstrations differ from each other, and tasks are long. What do current methods do about it?</div>
+<ul><li><a href="#adv_multi">6.1 Multi-modal demonstrations: when the mean is wrong</a></li><li><a href="#adv_chunk">6.2 Action chunking: predicting several actions at once</a></li><li><a href="#adv_diff">6.3 Diffusion policy: a policy that gives one mode</a></li><li><a href="#adv_now">6.4 Open-source software for imitation learning</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb end">The robot learns a skill from demonstrations</div>
+<div class="ar">↓</div><div class="fb plain"><span class="tt"><a href="#wrap_up">Homework and summary</a></span></div></div>
+<div class="part" id="sec1"><h2>Section 1. The symbols of this chapter</h2></div>
+<p>A policy turns what the robot senses into what the robot does. The picture shows the loop in which it runs. This section defines every symbol once. The later sections use the symbols and do not define them again.</p>
+<div class="fig"><svg id="sym_pic" viewBox="0 0 960 440" role="img" aria-label="A loop of four boxes. The observation o at time step t goes into the policy pi with parameters theta. The policy gives the action a at time step t. The action goes to the robot and the world. One time step later they give the next observation." style="width:100%;height:auto;display:block">
+<rect x="60" y="150" width="200" height="96" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="160.0" y="190.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">observation</text><text x="160.0" y="224.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="26" text-anchor="middle" font-weight="bold" font-style="italic">o</text><text x="176.0" y="232.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="16" text-anchor="start" font-style="italic">t</text><rect x="360" y="150" width="240" height="96" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="480.0" y="190.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">policy</text><text x="470.0" y="224.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="26" text-anchor="middle" font-weight="bold" font-style="italic">π</text><text x="484.0" y="232.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="17" text-anchor="start" font-style="italic">θ</text><rect x="700" y="150" width="200" height="96" rx="12" fill="var(--bg)" stroke="var(--wire)" stroke-width="3"/><text x="800.0" y="190.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">action</text><text x="800.0" y="224.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="26" text-anchor="middle" font-weight="bold" font-style="italic">a</text><text x="815.0" y="232.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="16" text-anchor="start" font-style="italic">t</text><line x1="264.0" y1="198.0" x2="342.0" y2="198.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="356.0,198.0 342.0,205.0 342.0,191.0" fill="currentColor"/><line x1="604.0" y1="198.0" x2="682.0" y2="198.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="696.0,198.0 682.0,205.0 682.0,191.0" fill="currentColor"/><rect x="360" y="330" width="240" height="80" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="3"/><text x="480.0" y="364.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">robot and world</text><text x="480.0" y="392.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">one time step later</text><line x1="800.0" y1="250.0" x2="800.0" y2="370.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><line x1="800.0" y1="370.0" x2="618.0" y2="370.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="604.0,370.0 618.0,363.0 618.0,377.0" fill="currentColor"/><line x1="356.0" y1="370.0" x2="160.0" y2="370.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><line x1="160.0" y1="370.0" x2="160.0" y2="264.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="160.0,250.0 167.0,264.0 153.0,264.0" fill="currentColor"/><text x="160.0" y="112.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">joint angles, image,</text><text x="160.0" y="134.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">position of the target</text><text x="800.0" y="112.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">desired joint angles</text><text x="800.0" y="134.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">for the next time step</text><text x="480.0" y="112.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">a function with</text><text x="480.0" y="134.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">parameters θ</text><text x="480.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">the robot runs this loop once in every time step</text>
+</svg><div class="cap">A policy in its loop. In every time step the policy reads one observation and gives one action.</div></div>
+<p><b>The policy and the demonstrations.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(t\), \(T\)</td><td>The number of the time step, and the number of time steps in one run of the task. \(T\) is called the <span class="k">horizon</span>.</td><td>no unit</td></tr>
+  <tr><td>\(o_t\)</td><td>The <span class="k">observation</span> at time step \(t\): the numbers that the robot senses. On our arm they are joint angles, and the position of a target or a camera image.</td><td>rad, m, pixel values</td></tr>
+  <tr><td>\(a_t\)</td><td>The <span class="k">action</span> at time step \(t\): the numbers that the policy sends to the robot. On our arm they are the desired joint angles for the next time step.</td><td>rad</td></tr>
+  <tr><td>\(\pi_\theta\)</td><td>The policy: a function that computes the action from the observation, \(a_t = \pi_\theta(o_t)\). \(\pi\) is the Greek letter pi. Here it does not mean 3.14.</td><td></td></tr>
+  <tr><td>\(\theta\)</td><td>The <span class="k">parameters</span> of the policy: the adjustable numbers inside the function. \(\theta\) is the Greek letter theta. With several parameters we write \(\theta_0, \theta_1, \dots\)</td><td></td></tr>
+  <tr><td>\(\pi^*\)</td><td>The <span class="k">expert</span>: the person who demonstrates the task. We treat the person as a policy that we cannot read, but that we can ask for actions.</td><td></td></tr>
+  <tr><td>\(\mathcal{D}\), \(N\)</td><td>The data set of demonstrations: \(N\) recorded pairs \((o_i, a_i)\) of an observation and the expert's action in it.</td><td></td></tr>
+</table></div>
+<p><b>Learning.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(\hat{a}\)</td><td>The action that a model predicts. The hat marks a prediction. The action without a hat is the one that the expert gave.</td><td>the unit of the action</td></tr>
+  <tr><td>\(L(\theta)\)</td><td>The <span class="k">loss</span>: the mean, over all pairs of the data set, of the squared difference between the action of the policy and the action of the expert.</td><td>the unit of the action, squared</td></tr>
+  <tr><td>\(\dfrac{\partial L}{\partial \theta_j}\)</td><td>The partial derivative of the loss: the change of the loss divided by the change of \(\theta_j\), for a very small change of \(\theta_j\) while all other parameters are held fixed.</td><td></td></tr>
+  <tr><td>\(\alpha\)</td><td>The <span class="k">learning rate</span>: the number that multiplies the gradient in one step of gradient descent. A parameter changes by \(-\alpha\) times its partial derivative. \(\alpha\) is the Greek letter alpha.</td><td></td></tr>
+  <tr><td>\(\varepsilon\)</td><td>The probability that the policy makes a mistake in one time step. \(\varepsilon\) is the Greek letter epsilon.</td><td>no unit</td></tr>
+  <tr><td>\(k\)</td><td>The <span class="k">chunk size</span>: the number of future actions that the policy predicts at once (Section 6).</td><td>time steps</td></tr>
+  <tr><td>\(\tilde{a}\)</td><td>An action with noise added to it (Section 6).</td><td>the unit of the action</td></tr>
+  <tr><td>\(\sigma\)</td><td>The standard deviation of the noise that a diffusion policy adds to an action (Section 6). \(\sigma\) is the Greek letter sigma.</td><td>the unit of the action</td></tr>
+</table></div>
+<p><b>The running example.</b> Sections 4 and 5 use one small task. The elbow of the arm must go to a target angle. The observation \(o\) is the angle that is still to go, in rad. The action \(a\) is the joint velocity that the expert chose, in rad/s. The time step is \(\Delta t = 0.1\,\text{s}\). The builds use the course arm and its own numbers.</p>
+
+<div class="part" id="part0"><h2>Section 2. How a living body does it</h2><p>People learn skills from each other. So we first look at what experiments have measured about learning by watching.</p></div>
+
+<h2 id="body_imit"><span class="num">2.1</span> Learning by watching and by practice</h2>
+<p><b>The problem.</b> A person learns a new movement far faster than by trial and error alone. Somebody shows the movement, and the person tries it. Which part of the learning comes from watching, and what does the watching leave undone?</p>
+<p><b>The idea.</b> We look at three results from experiments. The first shows that watching a movement changes the watcher's own movement, and by how much. The second and the third are famous claims about imitation that are still disputed. For each result we say what was measured.</p>
+
+<div class="fig"><svg id="fig_observe" viewBox="0 0 960 410" role="img" aria-label="Left: a reach from a start point straight ahead to a target. A robot pushes the hand sideways, so the path of the hand curves away from the straight line. Right: a bar chart. People who had watched a video of somebody learning the same force curved 14.99 millimetres in their first reaches. People who had watched the opposite force curved 19.21 millimetres." style="width:100%;height:auto;display:block">
+<text x="200.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">the reaching task</text><circle cx="200.0" cy="330.0" r="13" fill="none" stroke="var(--muted)" stroke-width="3"/><circle cx="200.0" cy="110.0" r="13" fill="none" stroke="var(--good)" stroke-width="3"/><text x="200.0" y="370.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="19" text-anchor="middle">start</text><text x="200.0" y="86.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="19" text-anchor="middle">target</text><line x1="200.0" y1="316.0" x2="200.0" y2="124.0" stroke="var(--line)" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 8"/><polyline points="200.0,316.0 204.9,311.1 209.8,306.2 214.4,301.2 218.9,296.3 223.2,291.4 227.3,286.5 231.1,281.5 234.6,276.6 237.8,271.7 240.7,266.8 243.3,261.8 245.5,256.9 247.4,252.0 249.0,247.1 250.2,242.2 251.0,237.2 251.5,232.3 251.6,227.4 251.4,222.5 250.8,217.5 249.9,212.6 248.8,207.7 247.3,202.8 245.5,197.8 243.4,192.9 241.2,188.0 238.7,183.1 236.0,178.2 233.1,173.2 230.0,168.3 226.9,163.4 223.6,158.5 220.3,153.5 216.9,148.6 213.5,143.7 210.0,138.8 206.6,133.8 203.3,128.9 200.0,124.0" fill="none" stroke="var(--wire)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><line x1="110.0" y1="280.0" x2="149.0" y2="280.0" stroke="var(--bad)" stroke-width="3" stroke-linecap="round"/><polygon points="160.0,280.0 149.0,285.5 149.0,274.5" fill="var(--bad)"/><line x1="110.0" y1="220.0" x2="149.0" y2="220.0" stroke="var(--bad)" stroke-width="3" stroke-linecap="round"/><polygon points="160.0,220.0 149.0,225.5 149.0,214.5" fill="var(--bad)"/><line x1="110.0" y1="160.0" x2="149.0" y2="160.0" stroke="var(--bad)" stroke-width="3" stroke-linecap="round"/><polygon points="160.0,160.0 149.0,165.5 149.0,154.5" fill="var(--bad)"/><text x="96.0" y="228.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="18" text-anchor="end">force of</text><text x="96.0" y="250.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="18" text-anchor="end">the robot</text><text x="282.0" y="214.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="18" text-anchor="start">the hand is</text><text x="282.0" y="236.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="18" text-anchor="start">pushed off</text><text x="282.0" y="258.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="18" text-anchor="start">the line</text><text x="700.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">how far the first reaches left the line</text><line x1="560.0" y1="340.0" x2="890.0" y2="340.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="560.0" y1="340.0" x2="560.0" y2="80.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="554.0" y1="340.0" x2="560.0" y2="340.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="548.0" y="346.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">0</text><line x1="554.0" y1="226.4" x2="560.0" y2="226.4" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="548.0" y="232.4" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">10</text><line x1="554.0" y1="112.7" x2="560.0" y2="112.7" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="548.0" y="118.7" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">20</text><text x="548.0" y="84.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">mm</text><rect x="610.0" y="169.7" width="90.0" height="170.3" rx="4" fill="var(--good)" opacity="0.85"/><text x="655.0" y="159.7" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">14.99</text><text x="655.0" y="368.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">watched the</text><text x="655.0" y="390.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">same force</text><rect x="760.0" y="121.7" width="90.0" height="218.3" rx="4" fill="var(--bad)" opacity="0.85"/><text x="805.0" y="111.7" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">19.21</text><text x="805.0" y="368.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">watched the</text><text x="805.0" y="390.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">opposite force</text>
+</svg><div class="cap">Learning by watching, measured. People who had watched somebody learn the same force made straighter first reaches. Numbers from Brown, Wilson, Obhi and Gribble (2010), experiment 1.</div></div>
+
+<h3>Watching changes the watcher's own movement</h3>
+<p>Look at the left side of the picture. A person holds the handle of a robot and reaches straight ahead to a target. During the reach the robot pushes the hand sideways. The push grows with the velocity of the hand. So the first reaches are curved. With practice the person learns to press against the push, and the reaches become straight again.</p>
+<p>Mattar and Gribble (2005) tested people who had not practised at all. These people only watched a video of somebody else who was learning the task. Then they reached in the same sideways force themselves. Watching made their first reaches straighter. A second group watched a video of the opposite force. Watching made their first reaches more curved.</p>
+<p>The right side of the picture shows a later experiment from the same laboratory (Brown and colleagues, 2010). The measure is the largest distance of the hand from the straight line, averaged over the first 16 reaches. After watching the same force it was 14.99 mm. After watching the opposite force it was 19.21 mm.</p>
+<p>Two more results of these experiments matter for a robot.</p>
+<ul>
+  <li><b>Watching improves the first reaches. The person's own practice is still needed.</b> At the end of their own practice, the two groups no longer differed.</li>
+  <li><b>Watching errors teaches more than watching success.</b> One group watched only reaches with a large error. Another group watched only reaches with a small error. The first group learned from watching. The second group showed no detectable effect.</li>
+</ul>
+
+<h3>Do newborn babies imitate? A disputed claim</h3>
+<p>Meltzoff and Moore (1977) reported that babies of 12 to 21 days imitate gestures of the face and the hand. One of these gestures is sticking out the tongue. This would mean that the ability to imitate is present at birth.</p>
+<p>Oostenbroek and colleagues (2016) tested this again. They showed 11 gestures to 106 babies, at the ages of 1, 3, 6 and 9 weeks. They concluded that the data showed no imitation. Meltzoff and colleagues (2017) then analysed the same data again. They reported that the babies did imitate the tongue gesture at all four ages. They also named 11 flaws in the design of the test.</p>
+<p>So the two groups read the same measurements in opposite ways. Whether a newborn baby imitates is not settled.</p>
+
+<h3>Mirror neurons: what was recorded, and what is disputed</h3>
+<p>A second famous result comes from the brain of the macaque monkey. Researchers recorded single nerve cells in a part of the frontal cortex called area F5 (di Pellegrino and colleagues, 1992). Some of these cells fire when the monkey grasps an object. The same cells also fire when the monkey only watches somebody grasp an object. Such a cell is called a <span class="k">mirror neuron</span>. In the best-known early study, 92 of the 532 recorded cells in F5 were of this kind, which is 17% (Gallese and colleagues, 1996).</p>
+<p>The recording itself is not disputed. Its meaning is. One claim is that these cells are how the brain understands and imitates the actions of others. Hickok (2009) lists eight problems with this claim. One of them is this: when area F5 of a monkey is switched off, the monkey grasps badly, but nobody has reported that it then fails to recognise the actions of others. Hickok and Hauser (2010) propose a different reading. In their view the cells link what the monkey sees with the movement that it should choose next.</p>
+<p>So mirror neurons are a measured fact. That they are the basis of imitation is a hypothesis.</p>
+
+<p><b>What this means for the robot.</b> The measured results give us a plan in two parts. A demonstration gives the robot a first policy that already does part of the task. This chapter builds that. Practice with the robot's own errors must then improve the skill, and the next chapter, on reinforcement learning, builds that. The second result returns in Section 5: a policy also learns more from data that contain errors and their correction than from perfect runs.</p>
+
+<p class="small"><b>Sources.</b> Mattar A. and Gribble P., "Motor learning by observing", Neuron 46, 2005. Brown L., Wilson E., Obhi S. and Gribble P., "Effect of trial order and error magnitude on motor learning by observing", Journal of Neurophysiology 104, 2010 (the numbers of the picture are from its experiment 1). Meltzoff A. and Moore M., "Imitation of facial and manual gestures by human neonates", Science 198, 1977 (abstract). Oostenbroek J. and colleagues, Current Biology 26, 2016, as described in: Meltzoff A. and colleagues, "Re-examination of Oostenbroek et al. (2016)", Developmental Science, 2017. Gallese V., Fadiga L., Fogassi L. and Rizzolatti G., "Action recognition in the premotor cortex", Brain 119, 1996, which recorded 532 cells and found 92 mirror neurons, and which cites di Pellegrino and colleagues (1992) for the first observation. Hickok G., "Eight problems for the mirror neuron theory of action understanding in monkeys and humans", Journal of Cognitive Neuroscience 21, 2009. Hickok G. and Hauser M., "(Mis)understanding mirror neurons", Current Biology 20, 2010.</p>
+
+<div class="part" id="part1"><h2>Section 3. The policy and the demonstrations</h2><p>Before anything can be learned, two things must be fixed: the form of the thing that is learned, and the form of the data.</p></div>
+
+<h2 id="pol_what"><span class="num">3.1</span> The policy: from an observation to an action</h2>
+<p><b>The problem.</b> We want the robot to do a task that nobody has written rules for. What exactly is the thing that the robot must learn?</p>
+<p><b>The idea.</b> In every time step the robot reads its sensors and must then send a command to its motors. So the thing to learn is a function from the sensor readings to the command. This function is the policy.</p>
+<p>Look again at the loop in the picture of Section 1. In time step \(t\) the robot reads its sensors. The numbers that it reads are the observation \(o_t\). The policy computes the action \(a_t\) from it.</p>
+\[a_t = \pi_\theta(o_t)\]
+<p>The robot carries out the action. One time step later the sensors give a new observation, and the loop repeats. One pass through the whole task, from the first time step to the last, is called a <span class="k">rollout</span>.</p>
+<h3>We have already built policies</h3>
+<p>The PD control law of Chapter 4 is a policy. Its observation is the tracking error and its rate of change. Its action is a torque. Its parameters are the two gains.</p>
+\[\tau = k_p\,e + k_d\,\dot{e} \qquad\text{so}\qquad o = (e, \dot{e}), \quad a = \tau, \quad \theta = (k_p, k_d)\]
+<p>The visual servoing law of Chapter 6 is a policy too. Its observation is the feature \(s\), the image point of the object. Its action is the velocity of the camera.</p>
+<p>In both cases we chose the form of the function, and we chose its parameters by reasoning. The new step of this chapter is that the parameters come from data.</p>
+<h3>What the observation and the action are on our arm</h3>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th></th><th>what it holds</th><th>where it comes from</th></tr>
+  <tr><td>observation \(o_t\)</td><td>the joint angles; the position of the target, or a camera image</td><td>the encoders (Chapter 1); the camera (Chapter 5 and Chapter 6)</td></tr>
+  <tr><td>action \(a_t\)</td><td>the desired joint angles for the next time step</td><td>the policy; the joint motors then track them with the PD law (Chapter 4)</td></tr>
+</table></div>
+<p>The action is a desired joint angle and not a torque. The joint motor already has a fast PD controller that turns a desired angle into a torque. So the policy can run at a much lower rate than the motor's controller. ACT, a method of Section 6, makes the same choice.</p>
+<p><b>What this means for the robot.</b> Learning a skill now has a precise meaning. We must find parameters \(\theta\) so that the rollouts of \(\pi_\theta\) do the task.</p>
+
+<h2 id="pol_demo"><span class="num">3.2</span> Demonstrations: recording what an expert does</h2>
+<p><b>The problem.</b> To find the parameters we need examples of good actions. How does a person give actions to a robot arm?</p>
+<p><b>The idea.</b> The person does the task through the robot, and the robot records its own sensors and commands during it. One such recording is called a <span class="k">demonstration</span>. The person who gives it is called the expert.</p>
+
+<div class="fig"><svg id="fig_demo" viewBox="0 0 960 420" role="img" aria-label="Two ways to give a demonstration. Left, kinesthetic teaching: a person holds the gripper of the robot arm and moves the arm. Right, teleoperation: the person moves a small leader arm, its joint angles are sent to the follower arm, and the follower arm does the task." style="width:100%;height:auto;display:block">
+<text x="230.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">kinesthetic teaching</text><line x1="60.0" y1="330.0" x2="400.0" y2="330.0" stroke="var(--line)" stroke-width="3" stroke-linecap="round"/><line x1="130.0" y1="330.0" x2="157.2" y2="228.6" stroke="var(--s)" stroke-width="12" stroke-linecap="round"/><line x1="157.2" y1="228.6" x2="281.7" y2="217.7" stroke="var(--wire)" stroke-width="10" stroke-linecap="round"/><circle cx="130.0" cy="330.0" r="9" fill="currentColor"/><circle cx="157.2" cy="228.6" r="8" fill="currentColor"/><circle cx="281.7" cy="217.7" r="8" fill="currentColor"/><circle cx="307.7" cy="211.7" r="22" fill="none" stroke="var(--accent)" stroke-width="4"/><text x="339.7" y="193.7" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="18" text-anchor="start">the hand of</text><text x="339.7" y="215.7" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="18" text-anchor="start">the person</text><text x="230.0" y="372.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="19" text-anchor="middle">the person moves the arm itself</text><text x="230.0" y="396.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="19" text-anchor="middle">the encoders record the joint angles</text><line x1="480.0" y1="60.0" x2="480.0" y2="400.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 8"/><text x="730.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">teleoperation</text><line x1="520.0" y1="330.0" x2="940.0" y2="330.0" stroke="var(--line)" stroke-width="3" stroke-linecap="round"/><line x1="570.0" y1="330.0" x2="588.1" y2="262.4" stroke="var(--muted)" stroke-width="9" stroke-linecap="round"/><line x1="588.1" y1="262.4" x2="671.8" y2="255.1" stroke="var(--muted)" stroke-width="7" stroke-linecap="round"/><circle cx="570.0" cy="330.0" r="9" fill="currentColor"/><circle cx="588.1" cy="262.4" r="8" fill="currentColor"/><circle cx="671.8" cy="255.1" r="8" fill="currentColor"/><circle cx="693.8" cy="251.1" r="18" fill="none" stroke="var(--accent)" stroke-width="4"/><text x="600.0" y="372.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">leader arm</text><text x="600.0" y="396.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">moved by the person</text><line x1="760.0" y1="330.0" x2="787.2" y2="228.6" stroke="var(--s)" stroke-width="12" stroke-linecap="round"/><line x1="787.2" y1="228.6" x2="911.7" y2="217.7" stroke="var(--wire)" stroke-width="10" stroke-linecap="round"/><circle cx="760.0" cy="330.0" r="9" fill="currentColor"/><circle cx="787.2" cy="228.6" r="8" fill="currentColor"/><circle cx="911.7" cy="217.7" r="8" fill="currentColor"/><text x="840.0" y="372.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">follower arm</text><text x="840.0" y="396.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">does the task</text><line x1="650.0" y1="210.0" x2="728.0" y2="210.0" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round"/><polygon points="742.0,210.0 728.0,217.0 728.0,203.0" fill="var(--accent)"/><text x="696.0" y="196.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="17" text-anchor="middle">joint angles</text>
+</svg><div class="cap">Two ways to record a demonstration.</div></div>
+
+<p>The picture shows the two common ways.</p>
+<h3>Kinesthetic teaching</h3>
+<p>In <span class="k">kinesthetic teaching</span> the person holds the arm and moves it through the task. For this the arm must give way to the hand. The joint motor can do this. We set the proportional gain \(k_p\) to zero, and we send the gravity torque of Chapter 3 as the feedforward torque. This is the gravity compensation of Chapter 4. The arm then stays where the hand leaves it, and a light push moves it.</p>
+<p>The encoders record the joint angles in every time step. The method needs no extra hardware. Its limit is that the person's hands are in the view of the camera, and that one person cannot easily guide two arms.</p>
+<h3>Teleoperation</h3>
+<p>In <span class="k">teleoperation</span> the person controls the robot from a distance. A common set-up uses two arms of the same shape. The person moves the <span class="k">leader arm</span> by hand. Its joint angles are sent to the <span class="k">follower arm</span> as desired joint angles. The follower arm does the task.</p>
+<p>The ALOHA system (Zhao and colleagues, 2023) works this way. It has two leader arms and two follower arms, and the whole system costs less than 20,000 US dollars. It records at 50 time steps per second. The recorded action is the joint angles of the leader arm. The recorded observation is the joint angles of the follower arm and the images of four cameras.</p>
+<h3>What a demonstration contains</h3>
+<p>A demonstration is a table with one row per time step.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>time step</th><th>observation \(o_t\)</th><th>action \(a_t\)</th></tr>
+  <tr><td>0</td><td>joint angles and image at time step 0</td><td>desired joint angles for time step 1</td></tr>
+  <tr><td>1</td><td>joint angles and image at time step 1</td><td>desired joint angles for time step 2</td></tr>
+  <tr><td>…</td><td>…</td><td>…</td></tr>
+  <tr><td>\(T-1\)</td><td>joint angles and image at time step \(T-1\)</td><td>desired joint angles for time step \(T\)</td></tr>
+</table></div>
+<p>In kinesthetic teaching there is no leader arm. The action in row \(t\) is then the joint angles that the arm really had in time step \(t+1\).</p>
+<p>We put the rows of all demonstrations into one data set \(\mathcal{D}\). The order of the rows no longer matters. The data set is a collection of \(N\) pairs \((o_i, a_i)\).</p>
+<p><b>What this means for the robot.</b> The task is now given by data and not by rules. The next section shows how to find a function that fits such data.</p>
+<p class="small"><b>Source.</b> Zhao T., Kumar V., Levine S. and Finn C., "Learning fine-grained bimanual manipulation with low-cost hardware", Robotics: Science and Systems, 2023.</p>
+
+<div class="part" id="part2"><h2>Section 4. Supervised learning</h2><p>This section builds the tool of the chapter from nothing. It starts with one parameter and four pairs, where every number can be computed by hand. It ends with a neural network.</p></div>
+
+<h2 id="sl_one"><span class="num">4.1</span> A model with one parameter, and its loss</h2>
+<p><b>The problem.</b> We have a data set of pairs \((o_i, a_i)\). We want a function that gives a good action for an observation, also for an observation that is not in the data set. How do we find it?</p>
+<p><b>The idea.</b> We choose a function with adjustable numbers in it. We measure with one number how badly the function fits the data. Then we adjust the numbers until this measure is as small as possible. Learning a function from examples of its input and its desired output is called <span class="k">supervised learning</span>.</p>
+<h3>The data</h3>
+<p>We use the running example. An expert moved the elbow to a target angle. In four time steps we recorded the angle still to go, \(o\), and the joint velocity that the expert chose, \(a\).</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>pair \(i\)</th><th>\(o_i\) (rad)</th><th>\(a_i\) (rad/s)</th></tr>
+  <tr><td>1</td><td>0.1</td><td>0.22</td></tr>
+  <tr><td>2</td><td>0.2</td><td>0.38</td></tr>
+  <tr><td>3</td><td>0.3</td><td>0.63</td></tr>
+  <tr><td>4</td><td>0.4</td><td>0.77</td></tr>
+</table></div>
+
+<div class="fig"><svg id="fig_fit" viewBox="0 0 960 410" role="img" aria-label="A plot of the action a against the observation o. Four dots are the recorded pairs. A straight line through the origin is the model a equals theta times o, drawn for theta equal to 1.5. A vertical bar joins each dot to the line. The bar is the error of the model in that pair." style="width:100%;height:auto;display:block">
+<line x1="110.0" y1="360.0" x2="686.0" y2="360.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="110.0" y1="360.0" x2="110.0" y2="58.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="222.0" y1="360.0" x2="222.0" y2="366.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="222.0" y="388.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">0.1</text><line x1="334.0" y1="360.0" x2="334.0" y2="366.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="334.0" y="388.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">0.2</text><line x1="446.0" y1="360.0" x2="446.0" y2="366.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="446.0" y="388.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">0.3</text><line x1="558.0" y1="360.0" x2="558.0" y2="366.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="558.0" y="388.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">0.4</text><line x1="104.0" y1="302.0" x2="110.0" y2="302.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="98.0" y="308.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">0.2</text><line x1="104.0" y1="244.0" x2="110.0" y2="244.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="98.0" y="250.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">0.4</text><line x1="104.0" y1="186.0" x2="110.0" y2="186.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="98.0" y="192.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">0.6</text><line x1="104.0" y1="128.0" x2="110.0" y2="128.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="98.0" y="134.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">0.8</text><text x="694.0" y="368.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="20" text-anchor="start" font-weight="bold" font-style="italic">o (rad)</text><text x="110.0" y="46.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="20" text-anchor="middle" font-weight="bold" font-style="italic">a (rad/s)</text><line x1="110.0" y1="360.0" x2="670.0" y2="142.5" stroke="var(--s)" stroke-width="4" stroke-linecap="round"/><text x="678.0" y="148.5" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="21" text-anchor="start" font-weight="bold" font-style="italic">a = θ·o</text><text x="678.0" y="172.5" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">drawn for θ = 1.5</text><line x1="222.0" y1="296.2" x2="222.0" y2="316.5" stroke="var(--bad)" stroke-width="4" stroke-linecap="round"/><circle cx="222.0" cy="296.2" r="9" fill="var(--wire)"/><line x1="334.0" y1="249.8" x2="334.0" y2="273.0" stroke="var(--bad)" stroke-width="4" stroke-linecap="round"/><circle cx="334.0" cy="249.8" r="9" fill="var(--wire)"/><line x1="446.0" y1="177.3" x2="446.0" y2="229.5" stroke="var(--bad)" stroke-width="4" stroke-linecap="round"/><circle cx="446.0" cy="177.3" r="9" fill="var(--wire)"/><line x1="558.0" y1="136.7" x2="558.0" y2="186.0" stroke="var(--bad)" stroke-width="4" stroke-linecap="round"/><circle cx="558.0" cy="136.7" r="9" fill="var(--wire)"/><text x="432.0" y="174.6" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="18" text-anchor="end">error of the model</text><text x="432.0" y="196.6" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="18" text-anchor="end">in this pair</text><text x="212.0" y="280.2" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="18" text-anchor="middle">a recorded pair</text>
+</svg><div class="cap">The four recorded pairs and the model for one value of \(\theta\). The red bars are the errors that the loss adds up.</div></div>
+
+<h3>The model</h3>
+<p>Look at the dots in the picture. The expert moved faster when the angle still to go was larger. The dots lie close to a straight line through the origin. So we choose this function:</p>
+\[\hat{a} = \theta\,o\]
+<p>A function with adjustable numbers is called a <span class="k">model</span>. The adjustable number \(\theta\) is its parameter.</p>
+<h3>The loss</h3>
+<p>For each pair, the model makes an error: the predicted action minus the recorded action. The red bars in the picture show these errors. We square each error, so that an error in either direction counts as positive. Then we take the mean over all pairs.</p>
+\[L(\theta) = \frac{1}{N}\sum_{i=1}^{N}\big(\theta\,o_i - a_i\big)^2\]
+<p>This number is the loss. This particular loss is called the <span class="k">mean squared error</span>. A small loss means that the line passes close to the dots.</p>
+<h3>The best parameter</h3>
+<p>The loss depends on \(\theta\). We multiply out the square to see how.</p>
+\[L(\theta) = \frac{1}{N}\Big(\theta^2\sum o_i^2 \;-\; 2\,\theta\sum o_i a_i \;+\; \sum a_i^2\Big)\]
+<p>This is a parabola in \(\theta\) that opens upward. It has one lowest point. At the lowest point the slope is zero. The slope is the derivative of \(L\) with respect to \(\theta\).</p>
+\[\frac{dL}{d\theta} = \frac{2}{N}\Big(\theta\sum o_i^2 - \sum o_i a_i\Big) = 0 \quad\Longrightarrow\quad \theta^* = \frac{\sum o_i a_i}{\sum o_i^2}\]
+<p>Now the numbers of the table.</p>
+\[\sum o_i^2 = 0.01 + 0.04 + 0.09 + 0.16 = 0.30\]
+\[\sum o_i a_i = 0.022 + 0.076 + 0.189 + 0.308 = 0.595\]
+\[\theta^* = \frac{0.595}{0.30} = 1.983\]
+<p>The loss at this value is \(L(\theta^*) = 0.00063\). For comparison, the loss at \(\theta = 0\) is 0.296.</p>
+<p><b>What this means for the robot.</b> The fitted model says: the joint velocity is 1.983 times the angle still to go. With 0.2 rad still to go, the joint velocity is 0.397 rad/s. This is a rule that the robot can run. We did not write it. It came from the four recorded pairs.</p>
+
+<h2 id="sl_gd"><span class="num">4.2</span> Gradient descent and the learning rate</h2>
+<p><b>The problem.</b> For the one-parameter model we found the best parameter with a formula. A policy for a real task has thousands of parameters, and its loss is not a parabola. No formula gives its lowest point. We need a method that works without one.</p>
+<p><b>The idea.</b> We start with any value of the parameter. We compute the slope of the loss at this value. The slope tells us which direction is downhill. We move the parameter a small step in that direction, and repeat. This method is called <span class="k">gradient descent</span>.</p>
+\[\theta \;\leftarrow\; \theta - \alpha\,\frac{dL}{d\theta}\]
+<p>The arrow means: replace the old value by the new one. The minus sign makes the step go downhill. When the slope is positive, the loss grows with \(\theta\), so \(\theta\) must get smaller. The number \(\alpha\) sets the size of the step. It is the learning rate.</p>
+
+<div class="fig">
+  <canvas id="gd_cv" width="900" height="470" role="img" aria-label="Left: the four recorded pairs and the line of the model for the present parameter. Right: the loss as a parabola over the parameter, with a dot for each step of gradient descent."></canvas>
+  <div class="cap" id="gd_cap"></div>
+  <div class="ctl">
+    <button id="gd_step">One step</button>
+    <button id="gd_ten">Ten steps</button>
+    <button id="gd_reset">Start again</button>
+    <label class="sl">learning rate \(\alpha\) <input id="gd_a" type="range" min="0.5" max="16" step="0.5" value="4"> <span id="gd_av"></span></label>
+  </div>
+</div>
+
+<p>Press "One step" a few times. On the left, the line turns towards the dots. On the right, the dot moves down the parabola. Then set the learning rate to 10, start again, and step. Then try 14.</p>
+<h3>The first steps by hand</h3>
+<p>We start at \(\theta = 0\) and use \(\alpha = 4\). The slope comes from the formula of the section before.</p>
+\[\frac{dL}{d\theta} = \frac{2}{4}\big(0 \times 0.30 - 0.595\big) = -0.2975\]
+\[\theta \;\leftarrow\; 0 - 4 \times (-0.2975) = 1.19\]
+<p>The table shows the next steps.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>step</th><th>\(\theta\) before</th><th>slope \(dL/d\theta\)</th><th>\(\theta\) after</th><th>loss after</th></tr>
+  <tr><td>1</td><td>0</td><td>−0.2975</td><td>1.190</td><td>0.0478</td></tr>
+  <tr><td>2</td><td>1.190</td><td>−0.1190</td><td>1.666</td><td>0.0082</td></tr>
+  <tr><td>3</td><td>1.666</td><td>−0.0476</td><td>1.856</td><td>0.0018</td></tr>
+  <tr><td>4</td><td>1.856</td><td>−0.0190</td><td>1.933</td><td>0.0008</td></tr>
+</table></div>
+<p>The parameter approaches \(\theta^* = 1.983\), and the loss falls in every step.</p>
+<h3>How large may the learning rate be?</h3>
+<p>We can answer this exactly for the parabola. We write the slope as a multiple of the difference \(\theta - \theta^*\) between the parameter and the best parameter.</p>
+\[\frac{dL}{d\theta} = \frac{2}{N}\Big(\theta\sum o_i^2 - \sum o_i a_i\Big) = c\,(\theta - \theta^*) \qquad\text{with}\qquad c = \frac{2}{N}\sum o_i^2\]
+<p>The number \(c\) is the curvature of the parabola. We put this slope into the update and subtract \(\theta^*\) on both sides.</p>
+\[\theta_{\text{new}} - \theta^* = (\theta - \theta^*) - \alpha\,c\,(\theta - \theta^*) = (1 - \alpha\,c)\,(\theta - \theta^*)\]
+<p>So every step multiplies the difference \(\theta - \theta^*\) by the factor \(1 - \alpha c\). The difference shrinks only if the absolute value of this factor is below 1.</p>
+\[|1 - \alpha\,c| < 1 \quad\Longleftrightarrow\quad 0 < \alpha < \frac{2}{c}\]
+<p>In our example \(c = \tfrac{2}{4} \times 0.30 = 0.15\), so the limit is \(\alpha < 13.3\).</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>\(\alpha\)</th><th>factor \(1 - \alpha c\)</th><th>what happens</th></tr>
+  <tr><td>4</td><td>0.4</td><td>The parameter approaches \(\theta^*\) from one side.</td></tr>
+  <tr><td>10</td><td>−0.5</td><td>Each step jumps over \(\theta^*\) to the other side, and still gets closer.</td></tr>
+  <tr><td>14</td><td>−1.1</td><td>Each step jumps over \(\theta^*\) and lands further away. The loss grows without limit.</td></tr>
+</table></div>
+<p><b>What this means for the robot.</b> Gradient descent needs only the slope of the loss, and no formula for the lowest point. So it also works for a policy with many parameters. Two things can go wrong with the learning rate. If it is too small, training takes many steps. If it is too large, the loss grows. When the loss of a training run grows, the first thing to do is to make the learning rate smaller.</p>
+
+<h2 id="sl_two"><span class="num">4.3</span> Two parameters: the gradient</h2>
+<p><b>The problem.</b> A real model has more than one parameter. Which way is downhill when the loss depends on several numbers?</p>
+<p><b>The idea.</b> We take the slope of the loss for each parameter separately, while the others are held fixed. This slope is a partial derivative. The vector of all partial derivatives is called the <span class="k">gradient</span>. Each parameter takes its own step against its own partial derivative.</p>
+<p>We give the model of the running example a second parameter. The line may now cross the vertical axis at any height.</p>
+\[\hat{a} = \theta_1\,o + \theta_0\]
+<p>\(\theta_1\) is called a <span class="k">weight</span>, because it multiplies an input. \(\theta_0\) is called a <span class="k">bias</span>, because it is added whatever the input is. The loss has the same form as before.</p>
+\[L(\theta_0, \theta_1) = \frac{1}{N}\sum_{i=1}^{N}\big(\theta_1 o_i + \theta_0 - a_i\big)^2\]
+<h3>The two partial derivatives</h3>
+<p>To differentiate with respect to \(\theta_1\) we treat \(\theta_0\) as a constant. The inner term \(\theta_1 o_i + \theta_0 - a_i\) then has the derivative \(o_i\). With respect to \(\theta_0\) it has the derivative 1.</p>
+\[\frac{\partial L}{\partial \theta_1} = \frac{2}{N}\sum\big(\theta_1 o_i + \theta_0 - a_i\big)\,o_i \qquad\qquad \frac{\partial L}{\partial \theta_0} = \frac{2}{N}\sum\big(\theta_1 o_i + \theta_0 - a_i\big)\]
+<p>Gradient descent updates both parameters in the same step.</p>
+\[\theta_1 \;\leftarrow\; \theta_1 - \alpha\,\frac{\partial L}{\partial \theta_1} \qquad\qquad \theta_0 \;\leftarrow\; \theta_0 - \alpha\,\frac{\partial L}{\partial \theta_0}\]
+<h3>One step by hand</h3>
+<p>We start at \(\theta_1 = 0\), \(\theta_0 = 0\) and use \(\alpha = 0.5\). The sums of the table are \(\sum o_i a_i = 0.595\) and \(\sum a_i = 2.00\).</p>
+\[\frac{\partial L}{\partial \theta_1} = \frac{2}{4}\,(-0.595) = -0.2975 \qquad\qquad \frac{\partial L}{\partial \theta_0} = \frac{2}{4}\,(-2.00) = -1.00\]
+\[\theta_1 \;\leftarrow\; 0 - 0.5 \times (-0.2975) = 0.149 \qquad\qquad \theta_0 \;\leftarrow\; 0 - 0.5 \times (-1.00) = 0.500\]
+<p>The loss falls from 0.296 to 0.040 in this one step.</p>
+<h3>Where it ends</h3>
+<p>At the lowest point both partial derivatives are zero. That gives two equations for the two parameters.</p>
+\[\theta_1\sum o_i^2 + \theta_0\sum o_i = \sum o_i a_i \qquad\qquad \theta_1\sum o_i + \theta_0\,N = \sum a_i\]
+\[0.30\,\theta_1 + 1.00\,\theta_0 = 0.595 \qquad\qquad 1.00\,\theta_1 + 4\,\theta_0 = 2.00\]
+<p>Their solution is \(\theta_1 = 1.90\) and \(\theta_0 = 0.025\). The loss there is 0.00053.</p>
+<h3>Why we scale the inputs</h3>
+<p>Gradient descent with \(\alpha = 0.5\) needs 378 steps to bring the loss within 1% of this lowest value. The reason is in the data. The values of \(o\) are small numbers, between 0.1 and 0.4. So a change of \(\theta_1\) changes the predictions far less than the same change of \(\theta_0\). The loss is steep in the direction of \(\theta_0\) and almost flat in the direction of \(\theta_1\). The learning rate must be small enough for the steep direction. With such a learning rate, the flat direction moves slowly.</p>
+<p>The remedy is to rescale the input before training. We subtract its mean and divide by its standard deviation.</p>
+\[z = \frac{o - \bar{o}}{s_o} \qquad\text{here}\qquad \bar{o} = 0.25, \quad s_o = 0.112\]
+<p>The model is then \(\hat{a} = \theta_1 z + \theta_0\). With this input, the loss is equally steep in both directions. Gradient descent with \(\alpha = 0.5\) reaches the lowest point in one step. This rescaling is called <span class="k">normalization</span>. We normalize every input of a policy before training, and we apply the same numbers \(\bar{o}\) and \(s_o\) when the policy runs.</p>
+<p><b>What this means for the robot.</b> The same update works for any number of parameters. A policy with ten thousand parameters has a gradient with ten thousand entries, and each parameter takes its own step. The observation of the robot mixes angles in radians, positions in metres and pixel values from 0 to 255. Without normalization, training would be very slow.</p>
+
+<h2 id="sl_test"><span class="num">4.4</span> Training data and test data</h2>
+<p><b>The problem.</b> A small loss says that the model fits the pairs that we recorded. The robot will receive observations that are not in the data set. Does a small loss mean that the model is good for those too?</p>
+<p><b>The idea.</b> It does not. So we set a part of the data aside before training, and we never train on it. After training we compute the loss on this part. It shows how large the error of the model is on data that were not used in training.</p>
+
+<div class="fig"><svg id="fig_overfit" viewBox="0 0 960 410" role="img" aria-label="A plot with eight training pairs and five test pairs that lie near a straight line. A straight line with two parameters passes near all of them: training loss 0.0041, test loss 0.0034. A curve with eight parameters passes exactly through every training pair and swings between them: training loss 0.0000, test loss 0.0227." style="width:100%;height:auto;display:block">
+<line x1="100.0" y1="360.0" x2="636.0" y2="360.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="100.0" y1="360.0" x2="100.0" y2="48.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><text x="644.0" y="368.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="20" text-anchor="start" font-weight="bold" font-style="italic">o</text><text x="100.0" y="36.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="20" text-anchor="middle" font-weight="bold" font-style="italic">a</text><polyline points="141.6,360.0 143.4,360.0 145.3,355.3 147.1,338.7 148.9,323.7 150.7,310.2 152.6,298.1 154.4,287.3 156.2,277.7 158.0,269.2 159.9,261.8 161.7,255.4 163.5,249.9 165.4,245.3 167.2,241.5 169.0,238.4 170.8,235.9 172.7,234.1 174.5,232.9 176.3,232.1 178.2,231.9 180.0,232.0 181.8,232.6 183.6,233.5 185.5,234.6 187.3,236.1 189.1,237.8 190.9,239.7 192.8,241.7 194.6,243.9 196.4,246.3 198.3,248.7 200.1,251.2 201.9,253.7 203.7,256.3 205.6,258.8 207.4,261.4 209.2,263.9 211.0,266.5 212.9,268.9 214.7,271.3 216.5,273.7 218.4,275.9 220.2,278.1 222.0,280.1 223.8,282.1 225.7,283.9 227.5,285.7 229.3,287.3 231.2,288.8 233.0,290.1 234.8,291.4 236.6,292.5 238.5,293.5 240.3,294.3 242.1,295.0 243.9,295.6 245.8,296.1 247.6,296.4 249.4,296.6 251.3,296.7 253.1,296.6 254.9,296.5 256.7,296.2 258.6,295.8 260.4,295.3 262.2,294.7 264.1,294.0 265.9,293.2 267.7,292.3 269.5,291.3 271.4,290.3 273.2,289.1 275.0,287.9 276.8,286.6 278.7,285.2 280.5,283.8 282.3,282.3 284.2,280.8 286.0,279.2 287.8,277.6 289.6,276.0 291.5,274.3 293.3,272.5 295.1,270.8 296.9,269.0 298.8,267.2 300.6,265.4 302.4,263.6 304.3,261.7 306.1,259.9 307.9,258.0 309.7,256.2 311.6,254.4 313.4,252.5 315.2,250.7 317.1,248.9 318.9,247.1 320.7,245.3 322.5,243.6 324.4,241.8 326.2,240.1 328.0,238.4 329.8,236.7 331.7,235.1 333.5,233.5 335.3,231.9 337.2,230.3 339.0,228.8 340.8,227.3 342.6,225.8 344.5,224.3 346.3,222.9 348.1,221.5 349.9,220.2 351.8,218.8 353.6,217.6 355.4,216.3 357.3,215.0 359.1,213.8 360.9,212.6 362.7,211.5 364.6,210.4 366.4,209.2 368.2,208.2 370.1,207.1 371.9,206.0 373.7,205.0 375.5,204.0 377.4,203.0 379.2,202.0 381.0,201.1 382.8,200.1 384.7,199.2 386.5,198.3 388.3,197.3 390.2,196.4 392.0,195.5 393.8,194.6 395.6,193.7 397.5,192.8 399.3,192.0 401.1,191.1 402.9,190.2 404.8,189.3 406.6,188.4 408.4,187.5 410.3,186.6 412.1,185.7 413.9,184.8 415.7,183.9 417.6,183.0 419.4,182.0 421.2,181.1 423.1,180.2 424.9,179.2 426.7,178.3 428.5,177.3 430.4,176.4 432.2,175.4 434.0,174.4 435.8,173.5 437.7,172.5 439.5,171.5 441.3,170.5 443.2,169.6 445.0,168.6 446.8,167.6 448.6,166.6 450.5,165.7 452.3,164.7 454.1,163.8 455.9,162.8 457.8,161.9 459.6,161.0 461.4,160.1 463.3,159.3 465.1,158.4 466.9,157.6 468.7,156.8 470.6,156.0 472.4,155.2 474.2,154.5 476.1,153.8 477.9,153.2 479.7,152.5 481.5,152.0 483.4,151.4 485.2,150.9 487.0,150.4 488.8,150.0 490.7,149.6 492.5,149.3 494.3,149.0 496.2,148.7 498.0,148.5 499.8,148.3 501.6,148.2 503.5,148.1 505.3,148.1 507.1,148.0 509.0,148.1 510.8,148.1 512.6,148.2 514.4,148.3 516.3,148.4 518.1,148.6 519.9,148.7 521.7,148.9 523.6,149.0 525.4,149.1 527.2,149.2 529.1,149.3 530.9,149.3 532.7,149.3 534.5,149.2 536.4,149.0 538.2,148.7 540.0,148.4 541.8,147.8 543.7,147.2 545.5,146.3 547.3,145.3 549.2,144.0 551.0,142.5 552.8,140.8 554.6,138.8 556.5,136.4 558.3,133.7 560.1,130.6 562.0,127.1 563.8,123.1 565.6,118.6 567.4,113.6 569.3,108.0 571.1,101.8 572.9,95.0 574.7,87.4 576.6,79.0 578.4,69.8" fill="none" stroke="var(--bad)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><polyline points="141.6,317.0 143.4,316.1 145.3,315.3 147.1,314.4 148.9,313.6 150.7,312.7 152.6,311.8 154.4,311.0 156.2,310.1 158.0,309.3 159.9,308.4 161.7,307.6 163.5,306.7 165.4,305.9 167.2,305.0 169.0,304.2 170.8,303.3 172.7,302.4 174.5,301.6 176.3,300.7 178.2,299.9 180.0,299.0 181.8,298.2 183.6,297.3 185.5,296.5 187.3,295.6 189.1,294.8 190.9,293.9 192.8,293.0 194.6,292.2 196.4,291.3 198.3,290.5 200.1,289.6 201.9,288.8 203.7,287.9 205.6,287.1 207.4,286.2 209.2,285.3 211.0,284.5 212.9,283.6 214.7,282.8 216.5,281.9 218.4,281.1 220.2,280.2 222.0,279.4 223.8,278.5 225.7,277.7 227.5,276.8 229.3,275.9 231.2,275.1 233.0,274.2 234.8,273.4 236.6,272.5 238.5,271.7 240.3,270.8 242.1,270.0 243.9,269.1 245.8,268.3 247.6,267.4 249.4,266.5 251.3,265.7 253.1,264.8 254.9,264.0 256.7,263.1 258.6,262.3 260.4,261.4 262.2,260.6 264.1,259.7 265.9,258.8 267.7,258.0 269.5,257.1 271.4,256.3 273.2,255.4 275.0,254.6 276.8,253.7 278.7,252.9 280.5,252.0 282.3,251.2 284.2,250.3 286.0,249.4 287.8,248.6 289.6,247.7 291.5,246.9 293.3,246.0 295.1,245.2 296.9,244.3 298.8,243.5 300.6,242.6 302.4,241.8 304.3,240.9 306.1,240.0 307.9,239.2 309.7,238.3 311.6,237.5 313.4,236.6 315.2,235.8 317.1,234.9 318.9,234.1 320.7,233.2 322.5,232.3 324.4,231.5 326.2,230.6 328.0,229.8 329.8,228.9 331.7,228.1 333.5,227.2 335.3,226.4 337.2,225.5 339.0,224.7 340.8,223.8 342.6,222.9 344.5,222.1 346.3,221.2 348.1,220.4 349.9,219.5 351.8,218.7 353.6,217.8 355.4,217.0 357.3,216.1 359.1,215.3 360.9,214.4 362.7,213.5 364.6,212.7 366.4,211.8 368.2,211.0 370.1,210.1 371.9,209.3 373.7,208.4 375.5,207.6 377.4,206.7 379.2,205.8 381.0,205.0 382.8,204.1 384.7,203.3 386.5,202.4 388.3,201.6 390.2,200.7 392.0,199.9 393.8,199.0 395.6,198.2 397.5,197.3 399.3,196.4 401.1,195.6 402.9,194.7 404.8,193.9 406.6,193.0 408.4,192.2 410.3,191.3 412.1,190.5 413.9,189.6 415.7,188.8 417.6,187.9 419.4,187.0 421.2,186.2 423.1,185.3 424.9,184.5 426.7,183.6 428.5,182.8 430.4,181.9 432.2,181.1 434.0,180.2 435.8,179.3 437.7,178.5 439.5,177.6 441.3,176.8 443.2,175.9 445.0,175.1 446.8,174.2 448.6,173.4 450.5,172.5 452.3,171.7 454.1,170.8 455.9,169.9 457.8,169.1 459.6,168.2 461.4,167.4 463.3,166.5 465.1,165.7 466.9,164.8 468.7,164.0 470.6,163.1 472.4,162.3 474.2,161.4 476.1,160.5 477.9,159.7 479.7,158.8 481.5,158.0 483.4,157.1 485.2,156.3 487.0,155.4 488.8,154.6 490.7,153.7 492.5,152.8 494.3,152.0 496.2,151.1 498.0,150.3 499.8,149.4 501.6,148.6 503.5,147.7 505.3,146.9 507.1,146.0 509.0,145.2 510.8,144.3 512.6,143.4 514.4,142.6 516.3,141.7 518.1,140.9 519.9,140.0 521.7,139.2 523.6,138.3 525.4,137.5 527.2,136.6 529.1,135.8 530.9,134.9 532.7,134.0 534.5,133.2 536.4,132.3 538.2,131.5 540.0,130.6 541.8,129.8 543.7,128.9 545.5,128.1 547.3,127.2 549.2,126.3 551.0,125.5 552.8,124.6 554.6,123.8 556.5,122.9 558.3,122.1 560.1,121.2 562.0,120.4 563.8,119.5 565.6,118.7 567.4,117.8 569.3,116.9 571.1,116.1 572.9,115.2 574.7,114.4 576.6,113.5 578.4,112.7" fill="none" stroke="var(--s)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><circle cx="152.0" cy="301.7" r="8" fill="var(--wire)"/><circle cx="211.4" cy="267.0" r="8" fill="var(--wire)"/><circle cx="270.9" cy="290.6" r="8" fill="var(--wire)"/><circle cx="330.3" cy="236.3" r="8" fill="var(--wire)"/><circle cx="389.7" cy="196.7" r="8" fill="var(--wire)"/><circle cx="449.1" cy="166.4" r="8" fill="var(--wire)"/><circle cx="508.6" cy="148.1" r="8" fill="var(--wire)"/><circle cx="568.0" cy="112.0" r="8" fill="var(--wire)"/><circle cx="183.2" cy="296.7" r="8" fill="none" stroke="var(--good)" stroke-width="3.5"/><circle cx="276.8" cy="252.1" r="8" fill="none" stroke="var(--good)" stroke-width="3.5"/><circle cx="370.4" cy="214.9" r="8" fill="none" stroke="var(--good)" stroke-width="3.5"/><circle cx="443.2" cy="197.0" r="8" fill="none" stroke="var(--good)" stroke-width="3.5"/><circle cx="536.8" cy="152.8" r="8" fill="none" stroke="var(--good)" stroke-width="3.5"/><circle cx="680.0" cy="96.0" r="8" fill="var(--wire)"/><text x="698.0" y="102.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="18" text-anchor="start">training data (8 pairs)</text><circle cx="680.0" cy="130.0" r="8" fill="none" stroke="var(--good)" stroke-width="3.5"/><text x="698.0" y="136.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="18" text-anchor="start">test data (5 pairs)</text><line x1="670.0" y1="184.0" x2="690.0" y2="184.0" stroke="var(--s)" stroke-width="4" stroke-linecap="round"/><text x="698.0" y="190.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="18" text-anchor="start" font-weight="bold">2 parameters</text><text x="698.0" y="214.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">training loss 0.0041</text><text x="698.0" y="236.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">test loss 0.0034</text><line x1="670.0" y1="284.0" x2="690.0" y2="284.0" stroke="var(--bad)" stroke-width="3.5" stroke-linecap="round"/><text x="698.0" y="290.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="18" text-anchor="start" font-weight="bold">8 parameters</text><text x="698.0" y="314.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">training loss 0.0000</text><text x="698.0" y="336.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">test loss 0.0227</text>
+</svg><div class="cap">The same eight training pairs, fitted by two models. The model with eight parameters has the smaller training loss and the larger test loss.</div></div>
+
+<p>Look at the picture. The filled dots are the pairs that we train on. They are the <span class="k">training data</span>. The open circles are the pairs that we set aside. They are the <span class="k">test data</span>. Both come from the same expert.</p>
+<p>The blue line is the model with two parameters. It passes near the training pairs, with a training loss of 0.0041. The red curve is a polynomial with eight parameters. Eight parameters are enough to pass exactly through eight pairs. So its training loss is zero.</p>
+<p>Now look at the open circles. The blue line passes near them too. Its test loss is 0.0034. The red curve swings between the training pairs and misses the test pairs. Its test loss is 0.0227. That is 6.7 times larger.</p>
+<p>The red model has fitted the noise of the training pairs along with the rule behind them. This is called <span class="k">overfitting</span>. A model that also has a small loss on data that were not used in training is said to <span class="k">generalize</span>.</p>
+<p><b>What this means for the robot.</b> We always keep some demonstrations apart as test data. During training we watch both losses. When the training loss still falls and the test loss starts to rise, the model has begun to overfit, and we stop. For a policy there is one more test: the rollout on the robot. Only the rollout shows whether the robot completes the task. Section 5 shows that a policy with a small test loss can still fail there.</p>
+
+<h2 id="sl_nn"><span class="num">4.5</span> A neural network as a function</h2>
+<p><b>The problem.</b> A straight line can express only one kind of rule: the action grows in proportion to the observation. A policy for a real task must do different things in different situations. We need a model that can take many shapes.</p>
+<p><b>The idea.</b> We build the function from many small parts. Each part is a line followed by a bend: it computes a weighted sum of its inputs, and it then replaces a negative result by zero. The sum of many such parts can follow almost any curve. Such a model is called a <span class="k">neural network</span>.</p>
+
+<div class="fig"><svg id="fig_net" viewBox="0 0 1000 410" role="img" aria-label="A neural network with three layers of circles. The input layer has two circles, o one and o two. The hidden layer has four circles, h one to h four. The output layer has one circle, a. A line joins every input circle to every hidden circle, and every hidden circle to the output circle. Each line is one weight." style="width:100%;height:auto;display:block">
+<line x1="176.0" y1="150.0" x2="404.0" y2="90.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="150.0" x2="404.0" y2="170.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="150.0" x2="404.0" y2="250.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="150.0" x2="404.0" y2="330.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="250.0" x2="404.0" y2="90.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="250.0" x2="404.0" y2="170.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="250.0" x2="404.0" y2="250.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="176.0" y1="250.0" x2="404.0" y2="330.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="456.0" y1="90.0" x2="684.0" y2="200.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="456.0" y1="170.0" x2="684.0" y2="200.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="456.0" y1="250.0" x2="684.0" y2="200.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="456.0" y1="330.0" x2="684.0" y2="200.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><circle cx="150.0" cy="150.0" r="26" fill="var(--bg)" stroke="var(--s)" stroke-width="4"/><text x="150.0" y="158.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">o<tspan baseline-shift="sub" font-size="70%">1</tspan></text><circle cx="150.0" cy="250.0" r="26" fill="var(--bg)" stroke="var(--s)" stroke-width="4"/><text x="150.0" y="258.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">o<tspan baseline-shift="sub" font-size="70%">2</tspan></text><circle cx="430.0" cy="90.0" r="26" fill="var(--bg)" stroke="var(--accent)" stroke-width="4"/><text x="430.0" y="98.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">h<tspan baseline-shift="sub" font-size="70%">1</tspan></text><circle cx="430.0" cy="170.0" r="26" fill="var(--bg)" stroke="var(--accent)" stroke-width="4"/><text x="430.0" y="178.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">h<tspan baseline-shift="sub" font-size="70%">2</tspan></text><circle cx="430.0" cy="250.0" r="26" fill="var(--bg)" stroke="var(--accent)" stroke-width="4"/><text x="430.0" y="258.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">h<tspan baseline-shift="sub" font-size="70%">3</tspan></text><circle cx="430.0" cy="330.0" r="26" fill="var(--bg)" stroke="var(--accent)" stroke-width="4"/><text x="430.0" y="338.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">h<tspan baseline-shift="sub" font-size="70%">4</tspan></text><circle cx="710.0" cy="200.0" r="26" fill="var(--bg)" stroke="var(--wire)" stroke-width="4"/><text x="710.0" y="208.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">a</text><text x="150.0" y="40.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="20" text-anchor="middle" font-weight="bold">input layer</text><text x="430.0" y="40.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="20" text-anchor="middle" font-weight="bold">hidden layer</text><text x="710.0" y="40.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="20" text-anchor="middle" font-weight="bold">output layer</text><text x="150.0" y="320.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">the observation</text><text x="710.0" y="270.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">the action</text><text x="290.0" y="392.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">each line is one weight</text><text x="430.0" y="392.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="18" text-anchor="start"></text><text x="790.0" y="120.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">each circle of the hidden</text><text x="790.0" y="142.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">layer adds its inputs,</text><text x="790.0" y="164.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">then applies ReLU</text>
+</svg><div class="cap">A small neural network: two inputs, one hidden layer with four units, one output.</div></div>
+
+<h3>What one unit computes</h3>
+<p>Look at the picture. Each circle is called a <span class="k">unit</span>. The units stand in <span class="k">layers</span>. The input layer holds the numbers of the observation. Take one unit of the hidden layer, \(h_1\). It multiplies each input by a weight, adds the results, and adds a bias. That is the line. Then it applies the bend.</p>
+\[h_1 = \operatorname{ReLU}\big(w_{11}\,o_1 + w_{12}\,o_2 + b_1\big) \qquad\text{with}\qquad \operatorname{ReLU}(z) = \max(0, z)\]
+<p>The bend is the function \(\operatorname{ReLU}\). It passes a positive number unchanged and replaces a negative number by zero. Such a function is called an <span class="k">activation function</span>. The other hidden units do the same with their own weights and biases.</p>
+<p>The output unit adds the hidden units, each with its own weight, and adds a bias.</p>
+\[\hat{a} = v_1 h_1 + v_2 h_2 + v_3 h_3 + v_4 h_4 + c\]
+<p>All weights and biases together are the parameters \(\theta\) of the network. The network in the picture has \(4 \times 2 = 8\) weights and 4 biases in the hidden layer, and 4 weights and 1 bias in the output layer. That makes 17 parameters.</p>
+<h3>Why the bend is needed</h3>
+<p>Without the activation function, a hidden unit would compute \(h = w\,o\), and the output would be \(\hat{a} = v\,h = (v\,w)\,o\). That is again a straight line with the single slope \(v\,w\). Any number of layers would give the same result. The activation function prevents this. Each hidden unit switches on at its own value of the input. So the output is a line with a kink at each of these values. More hidden units give more kinks, and more kinks can follow a more complicated shape.</p>
+<h3>How it is trained</h3>
+<p>The network is trained in the same way as the line. The loss is the mean squared error. Gradient descent needs the partial derivative of the loss for every parameter. We find them with the chain rule. We show this for a network with one input and one hidden unit.</p>
+\[h = \operatorname{ReLU}(w\,o + b) \qquad \hat{a} = v\,h \qquad L = \frac{1}{N}\sum\big(\hat{a}_i - a_i\big)^2\]
+<p>For the weight \(v\) of the output unit, the derivative of the prediction \(\hat{a}_i\) with respect to \(v\) is \(h_i\).</p>
+\[\frac{\partial L}{\partial v} = \frac{2}{N}\sum\big(\hat{a}_i - a_i\big)\,h_i\]
+<p>For the weight \(w\) of the hidden unit there is one more link in the chain. A change of \(w\) changes \(h\), and the change of \(h\) changes \(\hat{a}\). The function \(\operatorname{ReLU}\) has the slope 1 where its input is positive, and the slope 0 where its input is negative.</p>
+\[\frac{\partial L}{\partial w} = \frac{2}{N}\sum\big(\hat{a}_i - a_i\big)\;v\;\big[\,w\,o_i + b > 0\,\big]\;o_i\]
+<p>The square bracket is 1 when the condition inside it holds, and 0 otherwise. The first factor, \(\hat{a}_i - a_i\), appears in both derivatives. It is computed once at the output and then passed back to the layers before. This way of computing the gradient, from the output layer back to the input layer, is called <span class="k">backpropagation</span>. Software libraries for neural networks do it for us. We write the function, and the library computes the gradient.</p>
+<h3>Mini-batches</h3>
+<p>A real data set has many thousands of pairs. Computing the gradient over all of them for every step would be slow. So each step uses only a small random part of the data set, for example 64 pairs. Such a part is called a <span class="k">mini-batch</span>. The gradient of a mini-batch is a noisy estimate of the full gradient. Over many steps the noise averages out, and the loss still falls. Gradient descent with mini-batches is called <span class="k">stochastic gradient descent</span>. One pass through the whole data set is called an <span class="k">epoch</span>.</p>
+<p><b>What this means for the robot.</b> The policy of this chapter is a neural network. Its input layer takes the observation. Its output layer gives the action. For an observation that is a camera image, the first layers are the convolutional layers of Chapter 6. Everything else stays as in this section: a loss, a gradient, and a learning rate.</p>
+
+<div class="part" id="part3"><h2>Section 5. Behaviour cloning</h2><p>This section applies supervised learning to the robot. It trains a policy from demonstrations, finds the way in which such a policy fails, and repairs it. The two builds do the same on the course arm.</p></div>
+
+<h2 id="bc_obj"><span class="num">5.1</span> Behaviour cloning: supervised learning of a policy</h2>
+<p><b>The problem.</b> Section 3 gave us a data set of demonstrations. Section 4 gave us a way to fit a function to data. How do we put the two together to get a policy?</p>
+<p><b>The idea.</b> We treat the observation as the input and the expert's action as the desired output. Then we fit the policy to these pairs by supervised learning. This method is called <span class="k">behaviour cloning</span>.</p>
+<h3>The objective</h3>
+<p>We look for the parameters that make the actions of the policy as close as possible to the actions of the expert, over all recorded observations.</p>
+\[\theta^* = \arg\min_\theta\; \frac{1}{N}\sum_{i=1}^{N}\big\|\pi_\theta(o_i) - a_i\big\|^2\]
+<p>The sign \(\arg\min\) means: the value of \(\theta\) at which the expression is smallest. The double bars stand for the length of a vector. An action usually has several numbers, one for each joint. The squared length adds the squared errors of all of them.</p>
+<h3>The running example, as a policy</h3>
+<p>The model of Section 4 is already a cloned policy. Its observation is the angle still to go, and its action is a joint velocity.</p>
+\[\pi_\theta(o) = \theta\,o \qquad\text{with}\qquad \theta = 1.983\]
+<p>We now run it. The elbow starts 0.4 rad from the target. In each time step of \(\Delta t = 0.1\,\text{s}\), the joint moves by the velocity times the time step. So the angle still to go changes like this:</p>
+\[o_{t+1} = o_t - a_t\,\Delta t = (1 - \theta\,\Delta t)\,o_t = 0.802\,o_t\]
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>time step \(t\)</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr>
+  <tr><td>\(o_t\) (rad)</td><td>0.400</td><td>0.321</td><td>0.257</td><td>0.206</td><td>0.165</td><td>0.132</td></tr>
+  <tr><td>\(a_t\) (rad/s)</td><td>0.793</td><td>0.636</td><td>0.510</td><td>0.409</td><td>0.328</td><td>0.263</td></tr>
+</table></div>
+<p>The joint approaches the target and slows down on the way, as the expert did. The policy also gives an action for observations that were never recorded, such as 0.321 rad.</p>
+<h3>The steps of behaviour cloning</h3>
+<ol>
+  <li><b>Record.</b> The expert gives demonstrations of the task. All rows go into the data set \(\mathcal{D}\).</li>
+  <li><b>Split.</b> Some whole demonstrations are set aside as test data.</li>
+  <li><b>Normalize.</b> Every input is rescaled with the mean and the standard deviation of the training data.</li>
+  <li><b>Train.</b> A neural network is fitted to the training pairs by stochastic gradient descent on the mean squared error.</li>
+  <li><b>Check.</b> The test loss is computed.</li>
+  <li><b>Roll out.</b> The policy runs on the robot, and we count how often it completes the task.</li>
+</ol>
+<p><b>What this means for the robot.</b> The robot can now get a skill without any hand-written rule for the task. The two builds of this section carry out the six steps on the course arm. Between them, we look at the way in which a cloned policy fails.</p>
+
+<h2 id="bc_build1"><span class="num">5.2</span> Build 1: record demonstrations and train a policy</h2>
+<p><b>The goal.</b> You teach the arm to move its hand to a target from different starting configurations. You give the demonstrations by kinesthetic teaching. Then you train a small neural network on your own computer.</p>
+<p><b>The set-up.</b> It is the set-up of the builds in Chapter 2. J1, J4, J5 and J6 hold their angles with the gains of the open-source driver for this arm. The table below gives them. Only the shoulder J2 and the elbow J3 move. The hand stays in one vertical plane. Mark three target positions for the hand in this plane, and measure each with the ruler as in Chapter 2. All joint angles stay inside the joint ranges of the arm. The arm holds its weight during the whole recording, which takes many minutes. So choose the targets and the starting configurations with a gravity torque of the shoulder below the rated torque of 11 N·m (Chapter 3). Above it the motor heats with the square of the torque. The joint ranges and the rated torque are the maker's values. The gains are those of the driver. The number of targets, the number of demonstrations, the size of the network and the learning rate in the steps below are our choices for this build.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>joint</th><th>\(k_p\) (N·m/rad)</th><th>\(k_d\) (N·m per rad/s)</th></tr>
+  <tr><td>J1 base</td><td>50</td><td>3</td></tr>
+  <tr><td>J2 shoulder</td><td>150</td><td>10</td></tr>
+  <tr><td>J3 elbow</td><td>150</td><td>10</td></tr>
+  <tr><td>J4 wrist</td><td>50</td><td>5</td></tr>
+  <tr><td>J5 wrist</td><td>50</td><td>4</td></tr>
+  <tr><td>J6 wrist</td><td>50</td><td>4</td></tr>
+</table></div>
+<p class="small">The gains of the open-source driver for this arm.</p>
+<p><b>The observation and the action.</b> The observation has four numbers: the two joint angles, and the two coordinates of the target.</p>
+\[o_t = (q_2,\; q_3,\; x_{\text{target}},\; y_{\text{target}}) \qquad\qquad a_t = (q_2,\; q_3) \text{ at time step } t+1\]
+<ol>
+  <li><b>Make the two joints compliant.</b> For J2 and J3, set \(k_p = 0\) and keep the \(k_d = 10\) of the driver. In every pass of your loop, compute the gravity torque of the two joints for the present angles with the formula of Chapter 3, and send it as the feedforward torque. Move the arm by hand. It should stay where you leave it. If it sinks or rises, your gravity torque is wrong, as in the milestone of Chapter 3. Your hand is on the arm in this build. This is reasonable here, because with \(k_p = 0\) the motors give only the gravity torque and the damping torque.</li>
+  <li><b>Record one demonstration.</b> Bring the hand to a starting configuration of your choice. Start the recording. Move the hand to the target in one smooth move. Its duration is your choice, and it has two effects. The damping torque is \(k_d\) times the joint velocity, and it acts against the motion: at 0.3 rad/s it is 3 N·m. For the elbow, with your hand 0.52 m from it, this is about 6 N at your hand. And a faster move gives fewer rows, with a larger change of angle from one row to the next. The policy then learns these larger changes. This text uses about three seconds. Stop the recording. In every pass of the loop, store the time, \(q_2\) and \(q_3\).</li>
+  <li><b>Record the data set.</b> This text uses 20 demonstrations for each of the three targets. The number is your choice. More demonstrations cover more starting configurations, and Build 2 shows what the policy does where no demonstration is near. Vary the starting configuration from one demonstration to the next. After each one, move the arm back by hand.</li>
+  <li><b>Build the pairs.</b> For every row \(t\) of every demonstration, the observation is the row itself together with the target of that demonstration. The action is the two joint angles of row \(t+1\).</li>
+  <li><b>Split.</b> Set aside 3 demonstrations of each target as test data.</li>
+  <li><b>Normalize.</b> Compute the mean and the standard deviation of each of the four inputs and each of the two outputs over the training data. Rescale all of them. Store these twelve numbers. The policy needs them when it runs.</li>
+  <li><b>Train.</b> Use a network with 4 inputs, two hidden layers of 64 units with ReLU, and 2 outputs. Train with stochastic gradient descent on the mean squared error, with mini-batches of 64 pairs. Start with a learning rate of 0.01. Plot the training loss and the test loss after every epoch.</li>
+  <li><b>Read the curves.</b> If the training loss grows, make the learning rate smaller. Stop when the test loss no longer falls. Write down both losses.</li>
+</ol>
+<p>The listing shows the training step with the library PyTorch. <code>X</code> and <code>Y</code> hold the normalized observations and actions of the training data, one pair per row.</p>
+<pre class="code"><code>import torch, torch.nn as nn
+
+policy = nn.Sequential(nn.Linear(4, 64), nn.ReLU(),
+                       nn.Linear(64, 64), nn.ReLU(),
+                       nn.Linear(64, 2))
+optimizer = torch.optim.SGD(policy.parameters(), lr=0.01)   # lr is the learning rate
+
+for epoch in range(200):
+    order = torch.randperm(len(X))                # a new random order in every epoch
+    for i in range(0, len(X), 64):
+        batch = order[i:i + 64]                   # one mini-batch
+        loss = ((policy(X[batch]) - Y[batch]) ** 2).mean()   # mean squared error
+        optimizer.zero_grad()
+        loss.backward()                           # backpropagation
+        optimizer.step()                          # one step of gradient descent</code></pre>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th></th><th>number of pairs</th><th>loss at the end</th></tr>
+  <tr><td>training data</td><td></td><td></td></tr>
+  <tr><td>test data</td><td></td><td></td></tr>
+</table></div>
+
+<h2 id="bc_fail"><span class="num">5.3</span> Why a cloned policy fails: compounding errors</h2>
+<p><b>The problem.</b> A cloned policy can have a small test loss and still fail on the robot. In its rollout it drifts away from the path of the expert, and the drift grows until the task fails. Why does a small error per time step become a large error at the end?</p>
+<p><b>The idea.</b> In supervised learning, one prediction does not change the next input. In a rollout it does. The action of the policy decides the next observation. The situation of the robot and its surroundings at one time step is called the <span class="k">state</span>. A small error moves the robot to a state that the expert never visited. The policy was not trained there, so its next error is larger. So each error makes the next error larger. This is called <span class="k">compounding errors</span>.</p>
+
+<div class="fig">
+  <canvas id="bc_cv" width="900" height="600" role="img" aria-label="Top view of a hand that moves from left to right along a channel. Thin lines are the demonstrations of the expert. A band marks the sideways positions that occur in the training data. A thick line is the rollout of the cloned policy. A plot below shows the distance between the rollout and the centre line over time."></canvas>
+  <div class="cap" id="bc_cap"></div>
+  <div class="ctl">
+    <button id="bc_new">New demonstrations</button>
+    <label class="sl">DAgger iterations <input id="bc_it" type="range" min="0" max="3" step="1" value="0"> <span id="bc_itv"></span></label>
+    <label class="sl">sideways disturbance <input id="bc_d" type="range" min="0" max="20" step="1" value="15"> <span id="bc_dv"></span></label>
+  </div>
+</div>
+
+<p>The figure shows a simple task from above. The hand moves from left to right along a channel. The \(x\) direction is along the channel, and the \(y\) direction is sideways. The forward velocity is fixed. The policy chooses only the sideways velocity. Its observation is the sideways position \(y\) of the hand.</p>
+<p>The thin lines are five demonstrations. The expert in this simulation holds the hand near the centre line. When the hand is less than 5 mm from the centre line, the expert does not correct. Further out, the expert steers back in proportion to the distance. The pale band marks the values of \(y\) that occur in the demonstrations. It is narrow, because the expert never left the centre.</p>
+<p>The policy is the line \(\hat{a} = \theta_1 y + \theta_0\), fitted to these demonstrations. In the rollout a small steady disturbance pushes the hand sideways. On the real arm such a disturbance could be a cable that pulls on a link. The dashed line shows the expert under the same disturbance. The thick line shows the cloned policy.</p>
+<p>The cloned policy leaves the band and never comes back. The reason is in the data. Inside the band the expert's action was almost zero. So the fit found a weight \(\theta_1\) close to zero. With this weight the policy gives a sideways velocity near zero for every \(y\). It does not steer. Outside the band the expert would steer back. But no demonstration shows this, because the expert was never there.</p>
+<h3>Distribution shift</h3>
+<p>The observations that the policy receives in its own rollout are not the observations that it was trained on. This difference is called <span class="k">distribution shift</span>. The training data come from the states that the expert visits. The rollout visits the states that the policy itself leads to. The test loss cannot show the problem, because the test data come from the expert too.</p>
+<h3>How fast the errors grow</h3>
+<p>We count mistakes in a simple model. The task has \(T\) time steps. On states that the expert visits, the policy makes a mistake with the probability \(\varepsilon\) in each time step. We assume the worst case for what follows a mistake: the robot is then in states that the training data do not cover, and the policy keeps making mistakes until the end.</p>
+<p>Suppose the first mistake happens in time step \(t\). Then the time steps \(t, t+1, \dots, T\) are all mistakes. That is \(T - t + 1\) of them. The probability that the first mistake happens in time step \(t\) is at most \(\varepsilon\). So the expected number of mistakes is at most</p>
+\[\sum_{t=1}^{T} \varepsilon\,(T - t + 1) = \varepsilon\,\big(T + (T-1) + \dots + 1\big) = \varepsilon\,\frac{T\,(T+1)}{2} \approx \frac{\varepsilon\,T^2}{2}\]
+<p>The number of mistakes grows with the square of the horizon. Ross and Bagnell (2010) proved a bound of this form, \(T^2\varepsilon\), for behaviour cloning, and showed that it cannot be improved in general.</p>
+<p>Now suppose the policy could recover: after a mistake it is back on the path of the expert in the next time step. Then each time step contributes at most one mistake with the probability \(\varepsilon\), and the expected number is \(\varepsilon\,T\). This grows only in proportion to the horizon.</p>
+<p>We put in numbers. The task has \(T = 100\) time steps, and \(\varepsilon = 0.01\).</p>
+\[\text{without recovery:}\quad 0.01 \times \frac{100 \times 101}{2} = 50.5 \qquad\qquad \text{with recovery:}\quad 0.01 \times 100 = 1\]
+<p><b>What this means for the robot.</b> A cloned policy is weakest on long tasks, and where the demonstrations are all alike. Its failure does not show in the test loss. It shows only in the rollout. The remedy must give the policy data from the states that it reaches by its own mistakes. The next section builds this remedy.</p>
+<p class="small"><b>Source.</b> Ross S., Gordon G. and Bagnell J. A., "A reduction of imitation learning and structured prediction to no-regret online learning", AISTATS 2011, which states the bound of Ross and Bagnell (2010).</p>
+
+<h2 id="bc_dagger"><span class="num">5.4</span> DAgger: data from the states that the policy visits</h2>
+<p><b>The problem.</b> The cloned policy fails in states that the demonstrations do not cover. We cannot know these states in advance, because they depend on the mistakes of the policy.</p>
+<p><b>The idea.</b> We find these states by running the policy. We run the policy, record the states that it visits, and ask the expert what the right action would have been in each of them. We add these new pairs to the data set and train again. The method is called <span class="k">DAgger</span>, for "dataset aggregation" (Ross, Gordon and Bagnell, 2011).</p>
+<h3>The algorithm</h3>
+<ol>
+  <li>Train a first policy \(\pi_1\) by behaviour cloning on the demonstrations \(\mathcal{D}\).</li>
+  <li>Run the present policy \(\pi_i\) on the robot. Record the observations that it receives.</li>
+  <li>For each recorded observation \(o\), ask the expert for the action \(\pi^*(o)\).</li>
+  <li>Add all the new pairs \(\big(o, \pi^*(o)\big)\) to the data set \(\mathcal{D}\).</li>
+  <li>Train the next policy \(\pi_{i+1}\) on the whole data set.</li>
+  <li>Repeat from step 2.</li>
+</ol>
+<p>The important point is in steps 2 and 3. The observations come from the policy. The actions come from the expert. So the new pairs come from the states that the policy reaches, and each pair holds the expert's action for its state.</p>
+<p>Go back to the figure and set "DAgger iterations" to 1. The band of training data is now wide, because the first rollout drifted far from the centre. In those states the expert's action steers back. The new fit has a weight \(\theta_1\) that is clearly negative: this policy steers back. Its rollout stays near the path of the expert.</p>
+<h3>What it guarantees, and what it costs</h3>
+<p>Ross, Gordon and Bagnell proved that the cost of a policy trained by DAgger grows in proportion to \(T\), and not to \(T^2\), under conditions that they state. This matches the count of the section before: a policy that was trained on the expert's corrections of its own mistakes can recover.</p>
+<p>DAgger needs more work from the expert. The expert must give an action for states that the robot reached on its own. With a leader arm this is possible: the person takes over with the leader arm when the rollout starts to fail, and the system records the correction. With kinesthetic teaching it is harder, because the person cannot guide the arm while the policy moves it. A common substitute is to stop the rollout when it starts to fail, and to record a new demonstration from that state back to the task. Build 2 uses this substitute.</p>
+<p><b>What this means for the robot.</b> Good demonstrations alone are not enough. The data set must also show how to come back after a mistake. This agrees with the result of Section 2: the people who watched reaches with large errors learned more than the people who watched only good reaches.</p>
+
+<h2 id="bc_build2"><span class="num">5.5</span> Build 2: run the policy and measure its success rate</h2>
+<p><b>The goal.</b> You run the policy of Build 1 on the arm. You measure how often it brings the hand to the target. Then you add corrective demonstrations and measure again.</p>
+<p><b>The set-up.</b> It is the set-up of Build 1. J2 and J3 now use the gains of the driver, \(k_p = 150\) and \(k_d = 10\). The policy gives the desired angles of these two joints.</p>
+<p><b>The loop.</b> In every pass, do these steps.</p>
+<ol>
+  <li>Read \(q_2\) and \(q_3\). Build the observation with the coordinates of the target. Normalize it with the stored numbers.</li>
+  <li>Compute the output of the policy. Undo the normalization of the output. This gives the desired angles for the next time step.</li>
+  <li>Limit the change, and compute why. In the spring mode the motor gives \(k_p\) times the difference between the desired and the present angle. With \(k_p = 150\), a difference of 0.24 rad asks for 36 N·m, the peak torque. A new policy can give such an output for an observation that was not in its training data. Find the largest change between two rows of your demonstrations. A change of 0.015 rad asks for 2.3 N·m. So let the desired angle differ from the present angle by at most this largest change. The policy then moves no faster than you did. You can raise this limit and compute the torque it allows. Clip the desired angle to the joint range as well, because the range ends at a mechanical stop.</li>
+  <li>Send the desired angles to J2 and J3.</li>
+</ol>
+<p>The policy will make mistakes, and this section computed how they grow with the horizon. So no hand is inside the reach of the arm, 0.76 m from the shoulder, during a rollout. Run the loop at the rate at which you recorded. One rollout ends after the number of time steps of your longest demonstration. After every rollout, send a quintic trajectory from the present configuration back to the starting configuration (Chapter 4).</p>
+<p><b>The measurement.</b> We choose this test: a rollout is a success if the mark on the hand ends within 2 cm of the target. Measure with the ruler.</p>
+<ol start="5">
+  <li><b>The trained targets.</b> For each of the three targets, run 10 rollouts from 10 different starting configurations. Count the successes.</li>
+  <li><b>A new target.</b> Mark a fourth target between two of the others. No demonstration used this target. Run 10 rollouts and count the successes.</li>
+  <li><b>Watch a failure.</b> Choose a rollout that failed. Plot its joint angles together with those of the demonstrations for the same target. Find the time step at which it leaves the region that the demonstrations cover.</li>
+  <li><b>Corrective demonstrations.</b> Bring the arm by hand to the configurations where the failed rollouts left the demonstrations. From each of them, record a demonstration to the target, as in Build 1. Record 10 of them. Add them to the data set and train again.</li>
+  <li><b>Measure again.</b> Repeat items 5 and 6 with the new policy.</li>
+  <li><b>Discuss.</b> The success rate is the number of successes divided by the number of rollouts. With 10 rollouts, one rollout more or less changes it by 10 percentage points. How many rollouts would you need to tell a policy with 80% from one with 90%?</li>
+</ol>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>target</th><th>successes out of 10, first policy</th><th>successes out of 10, after the corrective demonstrations</th></tr>
+  <tr><td>1</td><td></td><td></td></tr>
+  <tr><td>2</td><td></td><td></td></tr>
+  <tr><td>3</td><td></td><td></td></tr>
+  <tr><td>4, new</td><td></td><td></td></tr>
+</table></div>
+
+<div class="part" id="part4"><h2>Section 6. Advanced topics</h2><p>Behaviour cloning has two more weaknesses. It averages demonstrations that differ, and it decides in every time step. This section shows one method against each.</p></div>
+
+<h2 id="adv_multi"><span class="num">6.1</span> Multi-modal demonstrations: when the mean is wrong</h2>
+<p><b>The problem.</b> People do not do a task the same way twice. To pass an obstacle, one demonstration goes round it on the left and the next on the right. Both are correct. What does behaviour cloning learn from such data?</p>
+<p><b>The idea.</b> A policy trained with the mean squared error learns the mean of the demonstrated actions. The mean of "left" and "right" is "straight ahead", into the obstacle. So the policy must be able to give one of several answers, and not their mean.</p>
+
+<div class="fig">
+  <canvas id="mm_cv" width="900" height="430" role="img" aria-label="Top view. A hand must go from a start on the left to a goal on the right, past a round obstacle in the middle. Thin lines are ten demonstrations. Some pass the obstacle on the left and some on the right. A thick line is the path of the policy."></canvas>
+  <div class="cap" id="mm_cap"></div>
+  <div class="ctl">
+    <button id="mm_mean" aria-pressed="true">Mean of the demonstrations</button>
+    <button id="mm_samp" aria-pressed="false">One sample of a multi-modal policy</button>
+    <label class="sl">demonstrations that pass on the left <input id="mm_p" type="range" min="0" max="10" step="1" value="5"> <span id="mm_pv"></span></label>
+  </div>
+</div>
+
+<p>The figure shows the task from above. The hand goes from the start to the goal. The thin lines are ten demonstrations. With the slider you choose how many of them pass the obstacle on the left. The thick line is the path of a policy trained with the mean squared error.</p>
+<p>With five demonstrations on each side, the thick line goes through the middle of the obstacle. No demonstration ever went there.</p>
+<h3>Why the mean squared error gives the mean</h3>
+<p>Take one observation, the one just before the obstacle. The data set holds \(n\) different expert actions \(a_1, \dots, a_n\) for it. The policy can give only one action \(\hat{a}\) for this observation. Its loss on these pairs is</p>
+\[L(\hat{a}) = \frac{1}{n}\sum_{i=1}^{n}\big(\hat{a} - a_i\big)^2\]
+<p>We set the derivative with respect to \(\hat{a}\) to zero.</p>
+\[\frac{dL}{d\hat{a}} = \frac{2}{n}\sum_{i=1}^{n}\big(\hat{a} - a_i\big) = 0 \quad\Longrightarrow\quad \hat{a} = \frac{1}{n}\sum_{i=1}^{n} a_i\]
+<p>So the action with the smallest loss is the mean of the demonstrated actions. If half of them steer left by 10 cm and half steer right by 10 cm, the mean steers by 0 cm.</p>
+<h3>Modes</h3>
+<p>The demonstrated actions form two groups here. Each group is called a <span class="k">mode</span> of the data. Data with more than one mode are called <span class="k">multi-modal</span>. A policy that can represent several modes, and that gives an action from one of them each time it is asked, is called a multi-modal policy. Press "One sample of a multi-modal policy" in the figure. The thick line now follows one of the two groups. Press again, and it may follow the other.</p>
+<p><b>What this means for the robot.</b> Demonstrations from people are multi-modal, and a policy that learns the mean can fail even when every demonstration was good. There are two ways out. The first is in the data: all demonstrations use one way of doing the task. The second is in the policy: it learns the whole set of demonstrated actions and gives one sample from it. The section "Diffusion policy" builds such a policy.</p>
+
+<h2 id="adv_chunk"><span class="num">6.2</span> Action chunking: predicting several actions at once</h2>
+<p><b>The problem.</b> Section 5 showed that the mistakes of a cloned policy grow with the square of the horizon \(T\). A manipulation task recorded at 50 time steps per second has a long horizon: ten seconds are 500 time steps. How can the horizon be made shorter without making the task shorter?</p>
+<p><b>The idea.</b> The policy predicts the next \(k\) actions in one go, and the robot carries them out one after the other. A sequence of \(k\) actions that are predicted together is called an <span class="k">action chunk</span>. The policy then decides only once in \(k\) time steps. This method is called <span class="k">action chunking</span>.</p>
+
+<div class="fig"><svg id="fig_chunks" viewBox="0 0 960 420" role="img" aria-label="A timeline with time steps 0 to 11. Four rows show four chunks. The chunk predicted at time step 0 covers time steps 0 to 7. The chunk predicted at time step 1 covers 1 to 8, and so on. At time step 5 all four chunks hold a prediction. A frame marks these four predictions." style="width:100%;height:auto;display:block">
+<text x="136.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">time step</text><text x="181.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">0</text><text x="243.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">1</text><text x="305.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">2</text><text x="367.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">3</text><text x="429.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">4</text><text x="491.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">5</text><text x="553.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">6</text><text x="615.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">7</text><text x="677.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">8</text><text x="739.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">9</text><text x="801.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">10</text><text x="863.0" y="60.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">11</text><text x="136.0" y="116.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="end">predicted at t = 0</text><rect x="153.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><rect x="215.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><rect x="277.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><rect x="339.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><rect x="401.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><rect x="463.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="1"/><rect x="525.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><rect x="587.0" y="90.0" width="56.0" height="38.0" rx="7" fill="var(--s)" opacity="0.85"/><text x="136.0" y="170.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="end">predicted at t = 1</text><rect x="215.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><rect x="277.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><rect x="339.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><rect x="401.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><rect x="463.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="1"/><rect x="525.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><rect x="587.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><rect x="649.0" y="144.0" width="56.0" height="38.0" rx="7" fill="var(--accent)" opacity="0.85"/><text x="136.0" y="224.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="end">predicted at t = 2</text><rect x="277.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><rect x="339.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><rect x="401.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><rect x="463.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="1"/><rect x="525.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><rect x="587.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><rect x="649.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><rect x="711.0" y="198.0" width="56.0" height="38.0" rx="7" fill="var(--wire)" opacity="0.85"/><text x="136.0" y="278.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="end">predicted at t = 3</text><rect x="339.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="401.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="463.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="1"/><rect x="525.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="587.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="649.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="711.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="773.0" y="252.0" width="56.0" height="38.0" rx="7" fill="var(--good)" opacity="0.85"/><rect x="457" y="78" width="68" height="222" rx="10" fill="none" stroke="var(--bad)" stroke-width="3.5"/><line x1="491.0" y1="304.0" x2="491.0" y2="332.0" stroke="var(--bad)" stroke-width="3.5" stroke-linecap="round"/><polygon points="491.0,346.0 484.0,332.0 498.0,332.0" fill="var(--bad)"/><text x="491.0" y="376.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="19" text-anchor="middle" font-weight="bold">four predictions for the action at t = 5</text><text x="491.0" y="402.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">temporal ensembling sends their weighted mean</text>
+</svg><div class="cap">Action chunks with a chunk size of 8, predicted in every time step. Each time step is covered by several chunks.</div></div>
+
+<h3>The effective horizon</h3>
+<p>With a chunk size of \(k\), a task of \(T\) time steps needs \(T/k\) decisions. The count of Section 5 applies to decisions, because a mistake can only enter where the policy decides. So the mistakes now grow with \((T/k)^2\) and not with \(T^2\).</p>
+\[T = 500, \quad k = 100 \quad\Longrightarrow\quad \frac{T}{k} = 5 \text{ decisions in place of } 500\]
+<p>Chunking has a second effect. A person who demonstrates a task sometimes pauses. During the pause the observation does not change, but the next action depends on how long the pause has lasted. A policy that predicts one action from one observation cannot compute this, because the duration of the pause is not in its observation. A chunk covers the pause and what follows it.</p>
+<h3>ACT</h3>
+<p>The method <span class="k">ACT</span>, for "Action Chunking with Transformers", was introduced together with the ALOHA system (Zhao and colleagues, 2023). Its policy is a neural network. The transformer is the type of network that it uses. Its input is the camera images and the joint angles of the robot. Its output is the desired joint angles for the next \(k\) time steps. In the paper's comparison of chunk sizes, the success rate rose from about 1% with \(k = 1\) to about 44% with \(k = 100\).</p>
+<p>With chunking alone, the robot would carry out each chunk to its end without reading a new observation. A change in the scene during a chunk would not change the actions. ACT avoids this with <span class="k">temporal ensembling</span>. Look at the picture. The policy predicts a new chunk in every time step. So each time step is covered by several chunks, and there are several predictions for its action. The robot sends their weighted mean.</p>
+\[a_t = \frac{\sum_i w_i\,\hat{a}_t^{(i)}}{\sum_i w_i} \qquad\text{with}\qquad w_i = e^{-m\,i}\]
+<p>Here \(\hat{a}_t^{(i)}\) is the prediction for time step \(t\) from the chunk number \(i\), and \(i = 0\) is the oldest chunk. A larger \(m\) gives the newer chunks a smaller weight compared with the oldest chunk. The mean changes little from one time step to the next, so the motion is smooth. And every new observation enters the action within one time step.</p>
+<p>The paper reports these results on the real robot: six tasks, each learned from about 50 demonstrations, which is 10 to 20 minutes of data, with success rates of 80 to 90%.</p>
+<p><b>What this means for the robot.</b> Action chunking reduces the compounding of errors at its cause, the number of decisions. It needs no extra work from the expert. It is the first thing to add to the cloned policy of the builds: the same network with \(2k\) outputs in place of 2.</p>
+<p class="small"><b>Source.</b> Zhao T., Kumar V., Levine S. and Finn C., "Learning fine-grained bimanual manipulation with low-cost hardware", Robotics: Science and Systems, 2023.</p>
+
+<h2 id="adv_diff"><span class="num">6.3</span> Diffusion policy: a policy that gives one mode</h2>
+<p><b>The problem.</b> We need a policy that can represent several modes of the demonstrated actions, and that gives an action from one of them. A network with one output for the action cannot do this. It gives the same single number each time.</p>
+<p><b>The idea.</b> We do not ask the network for the action. We ask it to improve a guess of the action. We start from a random number and improve it in several small steps. Different random starts end in different modes. A policy built in this way is called a <span class="k">diffusion policy</span> (Chi and colleagues, 2023). We build it for an action that is a single number.</p>
+
+<div class="fig"><svg id="fig_denoise" viewBox="0 0 960 420" role="img" aria-label="Fourteen curves start at random values between minus three and plus three at the noise level sigma equal to 2. Step by step, as sigma falls to 1, 0.5, 0.25 and 0.1, each curve moves to plus one or to minus one. None ends at zero." style="width:100%;height:auto;display:block">
+<line x1="130.0" y1="54.0" x2="130.0" y2="366.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="124.0" y1="163.1" x2="690.0" y2="163.1" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/><text x="116.0" y="169.1" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">+1</text><line x1="124.0" y1="210.0" x2="690.0" y2="210.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round"/><text x="116.0" y="216.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">0</text><line x1="124.0" y1="256.9" x2="690.0" y2="256.9" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/><text x="116.0" y="262.9" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">−1</text><text x="70.0" y="188.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="19" text-anchor="end">action</text><text x="130.0" y="394.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">σ = 2</text><text x="242.0" y="394.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">σ = 1</text><text x="354.0" y="394.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">σ = 0.5</text><text x="466.0" y="394.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">σ = 0.25</text><text x="578.0" y="394.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">σ = 0.1</text><text x="690.0" y="394.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="middle" font-weight="bold">result</text><polyline points="130.0,285.2 242.0,256.5 354.0,251.0 466.0,253.9 578.0,255.7 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,334.2 242.0,285.7 354.0,269.5 466.0,263.2 578.0,259.4 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,233.3 242.0,224.5 354.0,224.3 466.0,236.8 578.0,248.9 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,170.6 242.0,185.4 354.0,186.4 466.0,175.6 578.0,168.1 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><polyline points="130.0,103.5 242.0,144.7 354.0,156.6 466.0,159.9 578.0,161.8 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><polyline points="130.0,199.7 242.0,203.6 354.0,203.6 466.0,195.1 578.0,175.9 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><polyline points="130.0,261.8 242.0,242.2 354.0,240.1 466.0,248.2 578.0,253.4 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,283.6 242.0,255.5 354.0,250.3 466.0,253.6 578.0,255.5 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,139.8 242.0,166.5 354.0,171.2 466.0,167.2 578.0,164.8 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><polyline points="130.0,64.7 242.0,117.6 354.0,141.2 466.0,152.2 578.0,158.7 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><polyline points="130.0,184.4 242.0,194.0 354.0,194.3 466.0,181.8 578.0,170.6 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><polyline points="130.0,325.6 242.0,280.7 354.0,266.6 466.0,261.7 578.0,258.8 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,299.8 242.0,265.4 354.0,257.1 466.0,257.0 578.0,256.9 690.0,256.9" fill="none" stroke="var(--s)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="256.9" r="6" fill="var(--s)"/><polyline points="130.0,64.7 242.0,119.4 354.0,142.2 466.0,152.7 578.0,158.9 690.0,163.1" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.8"/><circle cx="690.0" cy="163.1" r="6" fill="var(--good)"/><text x="710.0" y="169.1" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="19" text-anchor="start" font-weight="bold">pass on the left</text><text x="710.0" y="262.9" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="19" text-anchor="start" font-weight="bold">pass on the right</text><text x="144.0" y="66.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">start: pure noise</text>
+</svg><div class="cap">Fourteen runs of the denoising rule on the one-dimensional example. Every run ends at one of the two demonstrated actions. None ends between them.</div></div>
+
+<h3>The example</h3>
+<p>The hand is just before the obstacle of the first figure in this section. The action is the sideways step, in units of 10 cm. Half of the demonstrations have the action \(+1\), a step to the left. The other half have \(-1\), a step to the right. The mean is 0, into the obstacle.</p>
+<h3>Training: learn to remove noise</h3>
+<p>We take a demonstrated action \(a\) and add random noise to it. The noise is drawn from a normal distribution with the mean 0 and the standard deviation \(\sigma\). A normal distribution is the bell-shaped distribution of random errors. Its standard deviation \(\sigma\) measures the spread of the drawn values: about 68% of them lie within \(\sigma\) of the mean. We call the noisy action \(\tilde{a}\). The wavy line over the letter is called a tilde.</p>
+\[\tilde{a} = a + \sigma\,n \qquad n \text{ drawn from a normal distribution with standard deviation 1}\]
+<p>We train a network to recover the clean action from the noisy one. Its inputs are \(\tilde{a}\) and \(\sigma\). Its desired output is \(a\). The loss is the mean squared error, as always. Such a network is called a <span class="k">denoiser</span>. We train it with many values of \(\sigma\), from large to small.</p>
+<p>The section before showed what the mean squared error produces: the mean of all desired outputs that occur with the same input. So the trained denoiser gives the mean of the clean actions that could have led to the noisy value \(\tilde{a}\). For our example we can compute this mean exactly.</p>
+<h3>The best denoiser of the example</h3>
+<p>The clean action was \(+1\) or \(-1\), each with the probability one half. Which of the two led to the observed \(\tilde{a}\)? A normal distribution gives a value at the distance \(r\) from its mean with a probability in proportion to \(e^{-r^2/(2\sigma^2)}\). So the two cases have these weights:</p>
+\[\text{from } +1: \quad p_+ = e^{-(\tilde{a}-1)^2/(2\sigma^2)} \qquad\qquad \text{from } -1: \quad p_- = e^{-(\tilde{a}+1)^2/(2\sigma^2)}\]
+<p>The mean of the clean action, given \(\tilde{a}\), is the weighted mean of \(+1\) and \(-1\).</p>
+\[\hat{a}(\tilde{a}, \sigma) = \frac{(+1)\,p_+ + (-1)\,p_-}{p_+ + p_-}\]
+<p>We multiply out the two exponents. Both contain the factor \(e^{-(\tilde{a}^2+1)/(2\sigma^2)}\), and it cancels. What remains is \(e^{+\tilde{a}/\sigma^2}\) for \(p_+\) and \(e^{-\tilde{a}/\sigma^2}\) for \(p_-\).</p>
+\[\hat{a}(\tilde{a}, \sigma) = \frac{e^{\tilde{a}/\sigma^2} - e^{-\tilde{a}/\sigma^2}}{e^{\tilde{a}/\sigma^2} + e^{-\tilde{a}/\sigma^2}} = \tanh\!\Big(\frac{\tilde{a}}{\sigma^2}\Big)\]
+<p>This is the function that the denoiser learns. When the noise is large, \(\tilde{a}/\sigma^2\) is small, and the denoiser answers with a value near 0, because both modes are then almost equally probable. When the noise is small, it answers with almost exactly \(+1\) or \(-1\), whichever is nearer.</p>
+<h3>Running the policy: from noise to an action</h3>
+<p>To get an action, we start with a random number \(\tilde{a}\) at the largest noise level and lower the noise level step by step. In each step we ask the denoiser for the clean action \(\hat{a}\). We do not jump to it, because at a high noise level it is only a mean. We move \(\tilde{a}\) towards it, and we keep the fraction \(\sigma_{\text{next}}/\sigma\) of the difference \(\tilde{a} - \hat{a}\).</p>
+\[\tilde{a} \;\leftarrow\; \hat{a} + \frac{\sigma_{\text{next}}}{\sigma}\,\big(\tilde{a} - \hat{a}\big)\]
+<p>The term \(\tilde{a} - \hat{a}\) is the denoiser's estimate of the noise in \(\tilde{a}\). The update keeps this noise and shrinks it by the ratio of the two noise levels.</p>
+<p>We follow one run with the noise levels 2, 1, 0.5, 0.25 and 0.1. It starts at \(\tilde{a} = 0.6\).</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>\(\sigma\)</th><th>\(\tilde{a}\)</th><th>\(\hat{a} = \tanh(\tilde{a}/\sigma^2)\)</th><th>next \(\tilde{a}\)</th></tr>
+  <tr><td>2</td><td>0.600</td><td>0.149</td><td>\(0.149 + \tfrac{1}{2}(0.600 - 0.149) = 0.374\)</td></tr>
+  <tr><td>1</td><td>0.374</td><td>0.358</td><td>\(0.358 + \tfrac{0.5}{1}(0.374 - 0.358) = 0.366\)</td></tr>
+  <tr><td>0.5</td><td>0.366</td><td>0.899</td><td>\(0.899 + \tfrac{0.25}{0.5}(0.366 - 0.899) = 0.632\)</td></tr>
+  <tr><td>0.25</td><td>0.632</td><td>1.000</td><td>\(1.000 + \tfrac{0.1}{0.25}(0.632 - 1.000) = 0.853\)</td></tr>
+  <tr><td>0.1</td><td>0.853</td><td>1.000</td><td>the action is \(+1\)</td></tr>
+</table></div>
+<p>The run ends at \(+1\): a step to the left. A run that starts at \(\tilde{a} = -0.3\) ends at \(-1\) in the same way. Look at the picture. It shows fourteen runs from random starts. Every run ends at one of the two demonstrated actions. No run ends at 0.</p>
+<h3>From the example to a robot</h3>
+<p>The method of Chi and colleagues uses the same idea with three additions. The denoiser also takes the observation as an input, so the action depends on the observation of the robot. The thing that is denoised is a whole action chunk and not a single number. And the denoiser is trained to output the noise, \(\tilde{a} - \hat{a}\), in place of the clean action. That is the same information. In their experiments on 12 tasks, they report an average improvement of 46.9% over the earlier methods they compared with. They train with 100 noise levels and run the policy with 10, which takes 0.1 s per chunk on the graphics card they used.</p>
+<p><b>What this means for the robot.</b> A diffusion policy does not learn one action for each observation. It learns the whole set of demonstrated actions and gives one sample from it. So it can use demonstrations that do the task in different ways. A diffusion policy needs more computing time: each action chunk needs several passes through the network.</p>
+<p class="small"><b>Source.</b> Chi C., Xu Z., Feng S., Cousineau E., Du Y., Burchfiel B., Tedrake R. and Song S., "Diffusion Policy: visuomotor policy learning via action diffusion", Robotics: Science and Systems, 2023.</p>
+
+<h2 id="adv_now"><span class="num">6.4</span> Open-source software for imitation learning</h2>
+<p><b>The problem.</b> ACT and diffusion policy are larger than the network of the builds. Writing and training them from nothing is a large project. What exists that a student can run on a low-cost arm?</p>
+<p><b>The idea.</b> The methods of this chapter are published as open-source software, together with the tools for recording demonstrations.</p>
+<p>The library <span class="k">LeRobot</span>, from the company Hugging Face, is one such collection. It is published under the Apache 2.0 licence. Three things in it correspond to the sections of this chapter.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>this chapter</th><th>in LeRobot</th></tr>
+  <tr><td>recording demonstrations (Section 3)</td><td>Teleoperation with a leader arm, a keyboard or a phone. Each demonstration is stored as synchronized camera video with the observations and actions, in one common data set format.</td></tr>
+  <tr><td>the policy and its training (Sections 4 to 6)</td><td>Implementations of ACT and of diffusion policy, and of several later methods.</td></tr>
+  <tr><td>a low-cost arm</td><td>Support for several low-cost arms. The documentation calls the SO-101 its main low-cost arm. The README of version 0.4.0 gives its price as 114 euros per arm.</td></tr>
+</table></div>
+<p>To work with an arm, the library needs a driver for it: a program that reads the joint angles and sends the desired joint angles. Version 0.7.1 of the library contains a driver for the course arm. The gains of Chapter 1 come from this driver.</p>
+<p><b>What this means for the robot.</b> The methods of current research use the same loss, the same gradient descent and the same kind of demonstrations as the builds of this chapter. They differ in the size of the network and of the data set. The policies of this chapter learn one task from the demonstrations of that task. A <span class="k">vision-language-action model</span> is a policy that is trained on the demonstrations of many tasks and many robots, and that takes an instruction in words as a part of its observation. A later chapter builds on this chapter to explain it.</p>
+<p class="small"><b>Sources.</b> LeRobot documentation, huggingface.co/docs/lerobot, and the README of the LeRobot repository, version 0.4.0, github.com/huggingface/lerobot.</p>
+
+<div class="part" id="wrap_up"><h2>Homework and summary</h2></div>
+<h3>Homework</h3>
+<ol>
+  <li><b>One parameter.</b> An expert gave these pairs of an observation and an action: \((0.2, 0.5)\), \((0.4, 0.9)\), \((0.6, 1.6)\). Fit the model \(\hat{a} = \theta\,o\). Compute \(\theta^*\) and the loss at \(\theta^*\).</li>
+  <li><b>Gradient descent.</b> For the data of problem 1, start at \(\theta = 0\) and do three steps of gradient descent with \(\alpha = 2\). Then compute the curvature \(c\) and the largest learning rate for which gradient descent still converges.</li>
+  <li><b>Two parameters.</b> For the data of problem 1, write the two equations for \(\theta_1\) and \(\theta_0\) of the model \(\hat{a} = \theta_1 o + \theta_0\), and solve them.</li>
+  <li><b>Counting parameters.</b> A network has 6 inputs, two hidden layers with 32 units each, and 4 outputs. Every unit has a bias. How many parameters does it have?</li>
+  <li><b>Compounding errors.</b> A policy makes a mistake with the probability \(\varepsilon = 0.002\) per time step. The task lasts 8 s at 50 time steps per second. Compute the bound on the expected number of mistakes without recovery and with recovery. Then repeat the first computation for action chunks of \(k = 50\).</li>
+  <li><b>The mean of two modes.</b> In one observation, 7 demonstrations steer by \(+8\) cm and 3 demonstrations steer by \(-8\) cm. Which action does a policy trained with the mean squared error give? The obstacle is 5 cm wide on each side of the centre. Does the policy pass it?</li>
+  <li><b>One denoising run.</b> For the example of the diffusion policy, start at \(\tilde{a} = -0.9\) and follow the run through the noise levels 2, 1, 0.5, 0.25 and 0.1 by hand. At which noise level does the denoiser first answer with a value below \(-0.9\)?</li>
+</ol>
+
+<h3>Summary in five lines</h3>
+<ol>
+  <li>A policy is a function from the observation to the action. Imitation learning finds its parameters from demonstrations of an expert.</li>
+  <li>Supervised learning fits a model to pairs of input and desired output: a loss measures the error, and gradient descent lowers it step by step, with a learning rate that must not be too large.</li>
+  <li>Behaviour cloning is supervised learning on the pairs of a demonstration. Test data show whether the model generalizes, and the rollout on the robot shows whether the policy works.</li>
+  <li>A cloned policy drifts into states that the demonstrations do not cover, and its mistakes grow with the square of the horizon. DAgger adds the expert's actions for the states that the policy visits. Action chunking makes the horizon shorter.</li>
+  <li>The mean squared error makes a policy learn the mean of the demonstrated actions, which fails for multi-modal demonstrations. A diffusion policy gives one sample of the demonstrated actions, by removing noise step by step.</li>
+</ol>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- shared helpers of the figures ---------- */
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const DEG=180/Math.PI;
+const fx=(v,n)=>{const s=(+v).toFixed(n);return (+s===0?Math.abs(+s).toFixed(n):s).replace('-','−');};
+function T_(ctx,s,x,y,size,col,align,bold){ctx.font=(bold?'600 ':'')+size+'px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';ctx.fillStyle=col;ctx.textAlign=align||'left';ctx.fillText(s,x,y);}
+function L_(ctx,x1,y1,x2,y2,col,w,dash){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([]);}
+const _themeFns=[];
+function onTheme(f){_themeFns.push(f);}
+(function(){const run=()=>_themeFns.forEach(f=>f());const mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',run);
+  if(window.MutationObserver)new MutationObserver(run).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});})();
+
+
+/* ---------- e1_body ---------- */
+
+
+/* ---------- e2_pol ---------- */
+
+
+/* ---------- e3_sl ---------- */
+/* ---------- gradient descent on the one-parameter example ---------- */
+(function(){
+  const cv=$('gd_cv'),ctx=cv.getContext('2d'),cap=$('gd_cap');
+  const O=[0.1,0.2,0.3,0.4],A=[0.22,0.38,0.63,0.77],N=4;
+  const So2=O.reduce((s,o)=>s+o*o,0),Soa=O.reduce((s,o,i)=>s+o*A[i],0),TS=Soa/So2,C=2*So2/N;
+  const loss=t=>O.reduce((s,o,i)=>s+(t*o-A[i])**2,0)/N,grad=t=>2/N*(t*So2-Soa);
+  let th=0,hist=[0];
+  function draw(){
+    const al=+$('gd_a').value;$('gd_av').textContent=al.toFixed(1);
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line');
+    ctx.clearRect(0,0,900,470);
+    // left: data and the line
+    let x0=70,y0=400,w=330,h=320;const X=v=>x0+v/0.5*w,Y=v=>y0-Math.max(-0.15,Math.min(1.15,v))/1.0*h;
+    L_(ctx,x0,y0,x0+w+10,y0,mut,2);L_(ctx,x0,y0,x0,y0-h-10,mut,2);
+    [0.1,0.2,0.3,0.4].forEach(v=>T_(ctx,v.toFixed(1),X(v),y0+24,15,mut,'center'));[0.4,0.8].forEach(v=>T_(ctx,v.toFixed(1),x0-8,Y(v)+5,15,mut,'right'));
+    T_(ctx,'o (rad)',x0+w+6,y0-10,16,mut,'right');T_(ctx,'a (rad/s)',x0+6,y0-h-16,16,mut,'left');
+    T_(ctx,'the model on the data',x0+w/2,40,19,fg,'center',true);
+    const yEnd=th*0.5;L_(ctx,X(0),Y(0),X(0.5),Y(yEnd),css('--s'),4);
+    O.forEach((o,i)=>{L_(ctx,X(o),Y(A[i]),X(o),Y(th*o),css('--bad'),3);ctx.beginPath();ctx.arc(X(o),Y(A[i]),8,0,7);ctx.fillStyle=css('--wire');ctx.fill();});
+    // right: the loss over theta
+    x0=500;w=360;const lo=-1.5,hi=5.5,LM=0.9;const PX=t=>x0+(Math.max(lo,Math.min(hi,t))-lo)/(hi-lo)*w,PY=v=>y0-Math.min(LM,v)/LM*h;
+    L_(ctx,x0,y0,x0+w+10,y0,mut,2);L_(ctx,PX(0),y0,PX(0),y0-h-10,ln,2);
+    [0,2,4].forEach(v=>T_(ctx,String(v),PX(v),y0+24,15,mut,'center'));T_(ctx,'θ',x0+w+6,y0-10,17,mut,'right');
+    T_(ctx,'the loss L(θ)',x0+w/2,40,19,fg,'center',true);
+    ctx.beginPath();for(let i=0;i<=200;i++){const t=lo+(hi-lo)*i/200,x=PX(t),y=PY(loss(t));i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.strokeStyle=mut;ctx.lineWidth=3;ctx.stroke();
+    L_(ctx,PX(TS),y0,PX(TS),y0-18,css('--good'),3);T_(ctx,'θ* = '+fx(TS,2),PX(TS),y0+44,15,css('--good'),'center',true);
+    ctx.beginPath();hist.forEach((t,i)=>{const x=PX(t),y=PY(loss(t));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=css('--accent');ctx.lineWidth=2;ctx.setLineDash([5,5]);ctx.stroke();ctx.setLineDash([]);
+    hist.forEach((t,i)=>{ctx.beginPath();ctx.arc(PX(t),PY(loss(t)),i===hist.length-1?9:5,0,7);ctx.fillStyle=css('--accent');ctx.globalAlpha=i===hist.length-1?1:0.55;ctx.fill();ctx.globalAlpha=1;});
+    const f=1-al*C,out=Math.abs(th)>50;
+    const verdict=Math.abs(f)<1?(f>=0?'The distance to θ* shrinks in every step.':'Each step jumps over θ*, and the distance still shrinks.'):(Math.abs(f)===1?'Each step jumps over θ* by the same distance. Nothing is gained.':'Each step lands further from θ*. The loss grows.');
+    cap.innerHTML='After <b>'+(hist.length-1)+'</b> step'+(hist.length===2?'':'s')+': θ = <b>'+(out?'beyond the plot':fx(th,3))+'</b>, loss = <b>'+(out?'very large':fx(loss(th),4))+'</b>. With α = '+al.toFixed(1)+' the factor 1 − αc is <b>'+fx(f,2)+'</b>. '+verdict;
+  }
+  function step(n){const al=+$('gd_a').value;for(let i=0;i<n;i++){if(Math.abs(th)>1e6)break;th=th-al*grad(th);hist.push(th);}draw();}
+  $('gd_step').onclick=()=>step(1);$('gd_ten').onclick=()=>step(10);
+  $('gd_reset').onclick=()=>{th=0;hist=[0];draw();};$('gd_a').oninput=()=>{th=0;hist=[0];draw();};
+  onTheme(draw);draw();
+})();
+
+/* ---------- e4_bc ---------- */
+/* ---------- behaviour cloning on a channel task, with DAgger ---------- */
+(function(){
+  const cv=$('bc_cv'),ctx=cv.getContext('2d'),cap=$('bc_cap');
+  const DT=0.05,T=120,VX=0.1,K=3,DEAD=0.005,WALL=0.06;      // s, steps, m/s, 1/s, m, m
+  const expert=y=>Math.abs(y)<DEAD?0:-K*(y-Math.sign(y)*DEAD);
+  let seed=7;const rnd=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
+  const gauss=()=>{let u=0;for(let i=0;i<6;i++)u+=rnd();return (u-3)/Math.sqrt(0.5);};
+  let demos=[];
+  function newDemos(){demos=[];for(let m=0;m<5;m++){let y=(rnd()-0.5)*0.006;const p=[];for(let t=0;t<T;t++){const a=expert(y)+0.004*gauss();p.push([y,a]);y+=a*DT;}demos.push(p);}}
+  function fit(D){let n=D.length,sy=0,sa=0,syy=0,sya=0;D.forEach(([y,a])=>{sy+=y;sa+=a;syy+=y*y;sya+=y*a;});
+    const den=n*syy-sy*sy;const t1=den>1e-12?(n*sya-sy*sa)/den:0;return [t1,(sa-t1*sy)/n];}
+  function roll(pol,d){let y=0;const p=[];let hit=-1;for(let t=0;t<=T;t++){p.push(y);if(hit<0&&Math.abs(y)>=WALL){hit=t;}if(hit>=0){continue;}y+=(pol(y)+d)*DT;}return {p,hit};}
+  function draw(){
+    const it=+$('bc_it').value,d=+$('bc_d').value/1000;$('bc_itv').textContent=it;$('bc_dv').textContent=(d*1000).toFixed(0)+' mm/s';
+    let D=[];demos.forEach(p=>p.forEach(r=>D.push(r)));
+    let th=fit(D),R;
+    for(let i=0;i<it;i++){R=roll(y=>th[0]*y+th[1],d);R.p.forEach(y=>D.push([y,expert(y)]));th=fit(D);}
+    R=roll(y=>th[0]*y+th[1],d);const E=roll(expert,d);
+    let lo=1,hi=-1;D.forEach(([y])=>{lo=Math.min(lo,y);hi=Math.max(hi,y);});
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line');
+    ctx.clearRect(0,0,900,600);
+    // top view of the channel
+    const x0=90,w=760,yc=205,sc=1900;const X=t=>x0+t/T*w,Y=y=>yc-Math.max(-0.068,Math.min(0.068,y))*sc;
+    T_(ctx,'the channel from above',x0,28,19,fg,'left',true);
+    ctx.fillStyle=css('--panel2');ctx.fillRect(x0,Y(WALL)-10,w,10);ctx.fillRect(x0,Y(-WALL),w,10);
+    ctx.fillStyle=css('--wire');ctx.globalAlpha=0.22;ctx.fillRect(x0,Y(Math.min(hi,WALL)),w,Y(Math.max(lo,-WALL))-Y(Math.min(hi,WALL)));ctx.globalAlpha=1;
+    L_(ctx,x0,yc,x0+w,yc,ln,1.5,[6,8]);
+    T_(ctx,'y',x0-34,Y(0.05)+6,18,mut,'center',true);T_(ctx,'+60 mm',x0-8,Y(WALL)+5,14,mut,'right');T_(ctx,'−60 mm',x0-8,Y(-WALL)+5,14,mut,'right');T_(ctx,'0',x0-8,yc+5,14,mut,'right');
+    T_(ctx,'x: the direction of travel →',x0+w,Y(-WALL)+34,15,mut,'right');
+    demos.forEach(p=>{ctx.beginPath();p.forEach((r,t)=>{t?ctx.lineTo(X(t),Y(r[0])):ctx.moveTo(X(t),Y(r[0]));});ctx.strokeStyle=css('--wire');ctx.lineWidth=1.5;ctx.stroke();});
+    const path=(P,col,lw,dash,upto)=>{ctx.beginPath();P.forEach((y,t)=>{if(upto>=0&&t>upto)return;t?ctx.lineTo(X(t),Y(y)):ctx.moveTo(X(t),Y(y));});ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.lineJoin='round';ctx.stroke();ctx.setLineDash([]);};
+    path(E.p,css('--good'),3,[8,6],-1);
+    const fail=R.hit>=0;path(R.p,fail?css('--bad'):css('--accent'),5,null,R.hit);
+    if(fail){ctx.beginPath();ctx.arc(X(R.hit),Y(R.p[R.hit]),10,0,7);ctx.fillStyle=css('--bad');ctx.fill();T_(ctx,'the hand touches the wall',X(R.hit)+18,Y(R.p[R.hit])+(R.p[R.hit]>0?26:-14),15,css('--bad'),'left',true);}
+    // legend
+    let lx=x0+6,ly=56;
+    L_(ctx,lx,ly,lx+26,ly,css('--wire'),2);T_(ctx,'demonstrations',lx+34,ly+5,15,mut);
+    ctx.fillStyle=css('--wire');ctx.globalAlpha=0.3;ctx.fillRect(lx+170,ly-8,26,16);ctx.globalAlpha=1;T_(ctx,'y values in the training data',lx+204,ly+5,15,mut);
+    L_(ctx,lx+440,ly,lx+466,ly,css('--good'),3,[8,6]);T_(ctx,'expert',lx+474,ly+5,15,mut);
+    L_(ctx,lx+545,ly,lx+571,ly,fail?css('--bad'):css('--accent'),5);T_(ctx,'cloned policy',lx+579,ly+5,15,mut);
+    // plot of the distance from the path of the expert
+    const py0=566,ph=150;const PY=v=>py0-Math.min(0.06,v)/0.06*ph;
+    T_(ctx,'distance between the cloned policy and the expert (mm)',x0,py0-ph-14,19,fg,'left',true);
+    L_(ctx,x0,py0,x0+w,py0,mut,2);L_(ctx,x0,py0,x0,py0-ph,mut,2);[0,30,60].forEach(v=>{T_(ctx,String(v),x0-8,PY(v/1000)+5,14,mut,'right');if(v)L_(ctx,x0,PY(v/1000),x0+w,PY(v/1000),ln,1,[5,7]);});
+    [0,2,4,6].forEach(s=>T_(ctx,s+' s',X(s/DT),py0+22,14,mut,'center'));
+    ctx.beginPath();R.p.forEach((y,t)=>{if(R.hit>=0&&t>R.hit)return;const v=Math.abs(y-E.p[t]);t?ctx.lineTo(X(t),PY(v)):ctx.moveTo(X(t),PY(v));});ctx.strokeStyle=fail?css('--bad'):css('--accent');ctx.lineWidth=4;ctx.stroke();
+    const endE=Math.abs(E.p[T])*1000,endR=Math.abs(R.p[fail?R.hit:T])*1000;
+    cap.innerHTML='Fitted policy: θ<sub>1</sub> = <b>'+fx(th[0],2)+'</b> per second, θ<sub>0</sub> = <b>'+fx(th[1]*1000,2)+'</b> mm/s. The expert steers back with −3 per second outside its 5 mm zone. The training data cover y from '+fx(lo*1000,1)+' to '+fx(hi*1000,1)+' mm ('+D.length+' pairs). '
+      +(fail?'<b style="color:var(--bad)">The cloned policy touches the wall after '+fx(R.hit*DT,1)+' s.</b>':'<b style="color:var(--good)">The cloned policy reaches the end, '+fx(endR,1)+' mm from the centre line.</b>')+' The expert ends '+fx(endE,1)+' mm from the centre line.';
+  }
+  $('bc_new').onclick=()=>{newDemos();draw();};$('bc_it').oninput=draw;$('bc_d').oninput=draw;
+  newDemos();onTheme(draw);draw();
+})();
+
+/* ---------- e5_adv ---------- */
+/* ---------- two modes of demonstrations past an obstacle ---------- */
+(function(){
+  const cv=$('mm_cv'),ctx=cv.getContext('2d'),cap=$('mm_cap');
+  const Lx=0.6,A=0.12,R=0.06;                    // m: length of the task, sideways size of a demonstration, radius of the obstacle
+  const x0=90,w=720,yc=220,sc=w/Lx;const X=x=>x0+x*sc,Y=y=>yc-y*sc;
+  let mean=true,pick=1,seed=11;const rnd=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
+  const jit=[];for(let i=0;i<10;i++)jit.push([0.82+0.36*rnd(),(rnd()-0.5)*0.012]);
+  const shape=x=>Math.sin(Math.PI*x/Lx);
+  function draw(){
+    const p=+$('mm_p').value;$('mm_pv').textContent=p+' of 10';
+    const fg=css('--fg'),mut=css('--muted');
+    ctx.clearRect(0,0,900,430);
+    ctx.beginPath();ctx.arc(X(Lx/2),Y(0),R*sc,0,7);ctx.fillStyle=css('--panel2');ctx.fill();ctx.strokeStyle=mut;ctx.lineWidth=2.5;ctx.stroke();T_(ctx,'obstacle',X(Lx/2),Y(0)+6,16,mut,'center');
+    const line=(f,col,lw,dash)=>{ctx.beginPath();for(let i=0;i<=80;i++){const x=Lx*i/80,y=f(x);i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.lineJoin='round';ctx.stroke();ctx.setLineDash([]);};
+    for(let i=0;i<10;i++){const s=i<p?1:-1;line(x=>s*(A*jit[i][0])*shape(x)+jit[i][1]*shape(2*x),css('--wire'),2);}
+    let ampl=0;for(let i=0;i<10;i++)ampl+=(i<p?1:-1)*A*jit[i][0];ampl/=10;
+    let hit;
+    if(mean){hit=Math.abs(ampl)<R;line(x=>ampl*shape(x),hit?css('--bad'):css('--accent'),6);}
+    else{const s=pick<p?1:-1;line(x=>s*A*jit[pick][0]*shape(x),css('--accent'),6);hit=false;}
+    [[0,'start'],[Lx,'goal']].forEach(([x,lab],i)=>{ctx.beginPath();ctx.arc(X(x),Y(0),11,0,7);ctx.fillStyle=i?css('--good'):fg;ctx.fill();T_(ctx,lab,X(x),Y(0)+38,17,i?css('--good'):fg,'center',true);});
+    T_(ctx,'left',x0-10,Y(A)+6,16,mut,'right');T_(ctx,'right',x0-10,Y(-A)+6,16,mut,'right');T_(ctx,'y',x0-58,Y(A)+6,17,mut,'center',true);
+    T_(ctx,'x: the direction of travel →',x0+w,410,15,mut,'right');
+    L_(ctx,x0,34,x0+26,34,css('--wire'),2);T_(ctx,'demonstrations',x0+34,39,15,mut);L_(ctx,x0+170,34,x0+196,34,css('--accent'),6);T_(ctx,mean?'policy trained with the mean squared error':'one sample of a multi-modal policy',x0+204,39,15,mut);
+    cap.innerHTML=mean?('The mean of the ten demonstrations passes the middle of the task '+fx(Math.abs(ampl)*100,1)+' cm to the '+(ampl>=0?'left':'right')+'. The obstacle has a radius of 6.0 cm. '+(hit?'<b style="color:var(--bad)">The policy drives into the obstacle.</b>':'<b style="color:var(--good)">The policy passes the obstacle.</b>'))
+      :('The policy chose the mode on the <b>'+(pick<p?'left':'right')+'</b>. It chooses left with a probability of '+p*10+'%, as in the demonstrations. <b style="color:var(--good)">It passes the obstacle.</b>');
+  }
+  $('mm_mean').onclick=()=>{mean=true;$('mm_mean').setAttribute('aria-pressed','true');$('mm_samp').setAttribute('aria-pressed','false');draw();};
+  $('mm_samp').onclick=()=>{mean=false;pick=Math.floor(rnd()*10);$('mm_mean').setAttribute('aria-pressed','false');$('mm_samp').setAttribute('aria-pressed','true');draw();};
+  $('mm_p').oninput=draw;onTheme(draw);draw();
+})();
+/* ---------- links inside the page ---------- */
+document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;
+  const el=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(!el)return;
+  e.preventDefault();el.scrollIntoView({behavior:'auto',block:'start'});});
+
+</script>

@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>How do we train the companion? Reinforcement learning, from simulation to the real arm</title>
+<meta name="claude:search" content="Chapter 8 of a course book on building a robot arm. It teaches reinforcement learning as the method to train a companion robot arm: reward, return, Markov decision process, value functions and the Bellman equation, Q-learning, the policy gradient, actor-critic and PPO, training in simulation, the sim-to-real gap, system identification and domain randomization, with interactive figures, two builds and a milestone on the real arm.">
+<style>
+  :root{
+    --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
+    --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
+    color-scheme:light}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+    --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
+    --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
+    color-scheme:dark}}
+  :root[data-theme=dark]{--bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
+    --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  main{max-width:760px;margin:0 auto;
+    padding:30px max(16px,env(safe-area-inset-left,0px)) 90px max(16px,env(safe-area-inset-right,0px))}
+  h1{font-size:30px;line-height:1.2;margin:0 0 .25em;letter-spacing:-.02em;text-wrap:balance}
+  h2{font-size:23px;margin:2.4em 0 .5em;letter-spacing:-.01em;text-wrap:balance}
+  h2 .num{color:var(--accent);font-variant-numeric:tabular-nums}
+  h3{font-size:18px;margin:1.8em 0 .4em}
+  p{margin:.7em 0}
+  .lead{font-size:18px;color:var(--muted);margin:.2em 0 0}
+  .byline{color:var(--muted);font-size:14px;margin:.4em 0 0}
+  b{font-weight:650}
+  .k{font-weight:650}
+  .kN{color:var(--n)}.kS{color:var(--s)}.kG{color:var(--good)}.kB{color:var(--bad)}.kW{color:var(--wire)}.kA{color:var(--accent)}
+  code{background:var(--panel2);border-radius:5px;padding:1px 5px;font:14px ui-monospace,Menlo,Consolas,monospace}
+  .fig{margin:22px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 12px 14px}
+  .fig canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:manipulation}
+  .cap{font-size:15px;min-height:2.6em;margin:12px 4px 2px;color:var(--fg)}
+  .ctl{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:12px 2px 2px}
+  button{font:inherit;font-weight:600;color:var(--fg);background:var(--panel2);
+    border:1px solid var(--line);border-radius:9px;padding:8px 14px;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+  .sl{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+  .sl input[type=range]{accent-color:var(--accent);max-width:170px}
+  .pushr{margin-left:auto}
+  .callout{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:10px;padding:2px 16px;margin:18px 0}
+  .honest{border-left-color:var(--muted)}
+  ul,ol{padding-left:22px}li{margin:.35em 0}
+  .toc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 18px;margin:22px 0}
+  .toc a{color:var(--fg);text-decoration:none}.toc a:hover{text-decoration:underline}
+  .toc ol{margin:.4em 0;padding-left:20px}
+  .small{font-size:14px;color:var(--muted)}
+  hr{border:none;border-top:1px solid var(--line);margin:2.4em 0}
+  .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--accent);background:var(--panel2);border-radius:6px;padding:2px 8px;vertical-align:middle}
+
+.eqn{font-family:Georgia,"Times New Roman",serif;font-size:1.3em;text-align:center;margin:.8em 0;letter-spacing:.02em}
+.eqn i{font-style:italic}
+
+
+table.cmp_tbl{width:100%;border-collapse:collapse;font-size:15px;margin:16px 0}
+table.cmp_tbl th,table.cmp_tbl td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+table.cmp_tbl th{color:var(--muted);font-weight:650}
+table.cmp_tbl td:first-child{font-weight:600;white-space:nowrap}
+td.cmp_good{color:var(--good)}td.cmp_bad{color:var(--bad)}
+@media(max-width:600px){table.cmp_tbl td:first-child{white-space:normal}}
+
+
+pre.code{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:14px;line-height:1.45}
+pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+
+
+  mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:.7em 0!important}
+  mjx-container{font-size:108%!important}
+  .part{margin:3.2em 0 0;padding:16px 18px;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;background:var(--panel)}
+  .part h2{margin:.1em 0 .3em;font-size:27px}
+  .part p{margin:.4em 0}
+  .fig svg{max-width:100%}
+  table.cmp_tbl.wrap1 td:first-child{white-space:normal;min-width:9em}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"]]},svg:{fontCache:"global"},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code","canvas"]}};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js" async></script>
+<main>
+  <h1>Chapter 8. How do we train the companion? Reinforcement learning, from simulation to the real arm</h1>
+
+<style>
+.goal{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:6px 18px 10px;margin:14px 0}
+.goal p{margin:.55em 0}
+.goal ul{margin:.2em 0 .4em}
+.flowidx{margin:18px 0 8px;display:flex;flex-direction:column;align-items:stretch}
+.flowidx .fb{border:2px solid var(--line);background:var(--panel);border-radius:14px;padding:10px 16px}
+.flowidx .fb.plain{text-align:center}
+.flowidx .fb.prob{border-color:var(--accent)}
+.flowidx .fb.end{border-color:var(--good);text-align:center;font-weight:700;color:var(--good)}
+.flowidx .fb .tg{display:inline-block;font-size:.8em;font-weight:700;color:#fff;background:var(--s);border-radius:999px;padding:1px 10px;margin-right:8px;white-space:nowrap}
+.flowidx .fb .tt{font-weight:700}
+.flowidx .fb .tt a{color:inherit;text-decoration:none}
+.flowidx .fb .q{margin:.25em 0 .2em}
+.flowidx .fb ul{list-style:none;margin:.45em 0 0;padding:0;display:flex;flex-direction:column;gap:0;font-size:.93em}
+.flowidx .fb ul li{margin:0;padding:1px 0;line-height:1.45}
+.flowidx .fb ul a{text-decoration:none;color:var(--s)}
+.flowidx .fb ul a:hover,.flowidx .fb .tt a:hover{text-decoration:underline}
+.flowidx .ar{text-align:center;line-height:1;font-size:1.25em;padding:3px 0;color:var(--muted)}
+</style>
+<div class="goal" id="overview">
+<p><b>The companion we are building.</b> A robot arm that sits next to you, sees you, talks with you and interacts with you.</p>
+<p><b>What it cannot do yet.</b> A policy that imitates a person (Chapter 7) can at best do the task as well as that person. To get better, the arm must practise, thousands of times. It cannot do that on the real arm next to people. So the practice must happen in a simulation. But a policy that was trained in a simulation behaves differently on the real arm.</p>
+<p><b>What we need.</b> Three things. The first is a method that trains a policy by trial and error, from one number that says how good an outcome was. This number is called the <span class="k">reward</span>, and the method is called <span class="k">reinforcement learning</span>. The second is a simulator of our arm. The third is a way to close the difference between the simulator and the real arm, which is called the <span class="k">sim-to-real gap</span>.</p>
+<p><b>At the end of this chapter.</b> The milestone: you train a motion in your simulator, run it on the real arm, and measure the sim-to-real gap. Then you put your own measurements of the arm into the simulator, train again, and measure the gap again. To reach it, you can:</p>
+<ul>
+  <li>describe a task as a Markov decision process, with its states, actions, rewards and discount factor;</li>
+  <li>compute value functions with the Bellman equation, by hand, for a small task;</li>
+  <li>run Q-learning by hand and in a program, and explain what the exploration does;</li>
+  <li>derive the policy gradient, and explain what a baseline, a critic and the clipped objective of PPO each add;</li>
+  <li>name what differs between a simulator and the real arm, and close the gap by system identification and by domain randomization.</li>
+</ul>
+</div>
+<p>The chapter goes through these sections in order. Each box is one section.</p>
+<div class="flowidx" role="navigation" aria-label="The flow of this chapter. Each box is one section and links to it.">
+<div class="fb plain prob"><span class="tt" style="color:var(--accent)">The problem</span><div class="q">the arm cannot practise thousands of times next to people, and a policy trained in simulation behaves differently on the real arm</div></div>
+<div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 1</span><span class="tt"><a href="#sec1">The symbols of this chapter</a></span><div class="q">One picture, every symbol defined once.</div>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 2</span><span class="tt"><a href="#part0">How a living body does it</a></span><div class="q">An animal finds a good response without being shown. What has been measured about it?</div>
+<ul><li><a href="#body_reward">2.1 Learning from reward: trial and error</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 3</span><span class="tt"><a href="#part1">The task as a Markov decision process</a></span><div class="q">How do we state a task with a reward, and how good is a state or an action?</div>
+<ul><li><a href="#mdp_loop">3.1 The agent, the environment and the reward</a></li><li><a href="#mdp_return">3.2 The return and the discount factor</a></li><li><a href="#mdp_def">3.3 The Markov decision process and the policy</a></li><li><a href="#mdp_bellman">3.4 Value functions and the Bellman equation</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 4</span><span class="tt"><a href="#part2">Learning values by trial and error</a></span><div class="q">The agent does not know the task in advance. How does it find the best actions from experience?</div>
+<ul><li><a href="#q_explore">4.1 Exploration and exploitation</a></li><li><a href="#q_learn">4.2 Temporal-difference learning and Q-learning</a></li><li><a href="#q_build1">4.3 Build 1: Q-learning on a grid world</a></li><li><a href="#q_table">4.4 Why a table fails for a robot</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 5</span><span class="tt"><a href="#part3">Learning the policy directly</a></span><div class="q">The actions of an arm are real numbers. How does the agent improve a policy without comparing all actions?</div>
+<ul><li><a href="#pg_obj">5.1 A policy with parameters, and what to make large</a></li><li><a href="#pg_reinforce">5.2 The policy gradient</a></li><li><a href="#pg_ac">5.3 The critic: actor-critic methods</a></li><li><a href="#pg_ppo">5.4 Proximal policy optimization (PPO)</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 6</span><span class="tt"><a href="#part4">From simulation to the real arm, and back</a></span><div class="q">The practice must happen in a simulation. How does a policy that was trained there work on the real arm?</div>
+<ul><li><a href="#rob_reward">6.1 Designing the reward</a></li><li><a href="#rob_sim">6.2 The sample cost, and training in simulation</a></li><li><a href="#rob_gap">6.3 The sim-to-real gap: what differs</a></li><li><a href="#rob_sysid">6.4 Real to sim: system identification</a></li><li><a href="#rob_dr">6.5 Domain randomization: train on many versions of the arm</a></li><li><a href="#rob_build2">6.6 Build 2: train a reaching policy in your own simulation</a></li><li><a href="#rob_build3">6.7 Milestone: from simulation to the real arm, and back</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 7</span><span class="tt"><a href="#part5">Advanced topics</a></span><div class="q">Some tasks cannot be simulated, and some are already half solved. What do current methods do?</div>
+<ul><li><a href="#adv_real">7.1 Learning on the real robot: off-policy methods and demonstrations</a></li><li><a href="#adv_resid">7.2 Residual reinforcement learning: learning only what the controller misses</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb end"><a href="#rob_build3" style="color:inherit;text-decoration:none">Milestone: from simulation to the real arm, and back</a></div>
+<div class="ar">↓</div><div class="fb plain"><span class="tt"><a href="#wrap_up">Homework and summary</a></span></div></div>
+<div class="part" id="sec1"><h2>Section 1. The symbols of this chapter</h2></div>
+<p>Reinforcement learning describes a task as a loop between two parts. The picture shows the loop. This section defines every new symbol once. The symbols \(t\), \(T\), \(a_t\), \(\pi_\theta\), \(\theta\), \(\alpha\) and \(L\) keep their meaning from Chapter 7.</p>
+<div class="fig"><svg id="sym_pic" viewBox="0 0 960 430" role="img" aria-label="Two boxes, the agent on top and the environment below. The agent sends the action a at time step t to the environment. The environment sends back the next state s and the reward r, both at time step t plus 1." style="width:100%;height:auto;display:block">
+<text x="480.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">the agent and the environment exchange three signals in every time step</text><rect x="330" y="80" width="300" height="100" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="480.0" y="122.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="23" text-anchor="middle" font-weight="bold">agent</text><text x="480.0" y="154.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="19" text-anchor="middle">the policy π</text><rect x="330" y="300" width="300" height="100" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="480.0" y="342.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="23" text-anchor="middle" font-weight="bold">environment</text><text x="480.0" y="374.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="19" text-anchor="middle">the robot and the world</text><line x1="634.0" y1="130.0" x2="800.0" y2="130.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><line x1="800.0" y1="130.0" x2="800.0" y2="350.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><line x1="800.0" y1="350.0" x2="648.0" y2="350.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="634.0,350.0 648.0,343.0 648.0,357.0" fill="currentColor"/><text x="816.0" y="232.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="20" text-anchor="start" font-weight="bold">action</text><text x="816.0" y="262.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="24" text-anchor="start" font-weight="bold" font-style="italic">a<tspan baseline-shift="sub" font-size="70%">t</tspan></text><line x1="326.0" y1="330.0" x2="190.0" y2="330.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><line x1="190.0" y1="330.0" x2="190.0" y2="110.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><line x1="190.0" y1="110.0" x2="312.0" y2="110.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="326.0,110.0 312.0,117.0 312.0,103.0" fill="currentColor"/><text x="176.0" y="212.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="20" text-anchor="end" font-weight="bold">state</text><text x="176.0" y="242.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="24" text-anchor="end" font-weight="bold" font-style="italic">s<tspan baseline-shift="sub" font-size="70%">t+1</tspan></text><line x1="326.0" y1="370.0" x2="110.0" y2="370.0" stroke="var(--good)" stroke-width="3.5" stroke-linecap="round"/><line x1="110.0" y1="370.0" x2="110.0" y2="150.0" stroke="var(--good)" stroke-width="3.5" stroke-linecap="round"/><line x1="110.0" y1="150.0" x2="312.0" y2="150.0" stroke="var(--good)" stroke-width="3.5" stroke-linecap="round"/><polygon points="326.0,150.0 312.0,157.0 312.0,143.0" fill="var(--good)"/><text x="96.0" y="290.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="20" text-anchor="end" font-weight="bold">reward</text><text x="96.0" y="320.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="24" text-anchor="end" font-weight="bold" font-style="italic">r<tspan baseline-shift="sub" font-size="70%">t+1</tspan></text>
+</svg><div class="cap">The loop of reinforcement learning. The agent chooses an action. The environment answers with a new state and a reward.</div></div>
+<p><b>The task.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(s_t\)</td><td>The <span class="k">state</span> at time step \(t\): the numbers that describe the situation of the robot and its surroundings. \(s'\) is the state one time step later.</td><td>rad, rad/s, m</td></tr>
+  <tr><td>\(r_t\)</td><td>The reward at time step \(t\): one number that the agent receives for the outcome of its last action.</td><td>no unit</td></tr>
+  <tr><td>\(\pi(a \mid s)\)</td><td>A <span class="k">stochastic policy</span>: the probability that the agent chooses the action \(a\) in the state \(s\).</td><td>no unit</td></tr>
+  <tr><td>\(\gamma\)</td><td>The <span class="k">discount factor</span>: a number between 0 and 1. A reward that comes \(n\) time steps later is multiplied by \(\gamma^n\). \(\gamma\) is the Greek letter gamma.</td><td>no unit</td></tr>
+  <tr><td>\(G_t\)</td><td>The <span class="k">return</span>: the sum of the discounted rewards from time step \(t\) on.</td><td>no unit</td></tr>
+</table></div>
+<p><b>Values.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(V^\pi(s)\)</td><td>The <span class="k">value function</span> of the policy \(\pi\): the expected return, that is, the average return over many episodes, when the agent starts in the state \(s\) and follows \(\pi\).</td><td>no unit</td></tr>
+  <tr><td>\(Q^\pi(s, a)\)</td><td>The <span class="k">action-value function</span>: the expected return when the agent starts in \(s\), takes the action \(a\) once, and follows \(\pi\) after that.</td><td>no unit</td></tr>
+  <tr><td>\(V^*\), \(Q^*\)</td><td>The value functions of the best possible policy.</td><td>no unit</td></tr>
+  <tr><td>\(\delta_t\)</td><td>The <span class="k">temporal-difference error</span>: the new estimate of a value minus the old estimate. \(\delta\) is the Greek letter delta.</td><td>no unit</td></tr>
+  <tr><td>\(\varepsilon\)</td><td>In this chapter, the probability that the agent explores, that is, chooses a random action (Section 4).</td><td>no unit</td></tr>
+</table></div>
+<p><b>Learning the policy.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(J(\theta)\)</td><td>The expected return of the policy \(\pi_\theta\) from the start of an episode. It is the quantity that learning makes as large as possible.</td><td>no unit</td></tr>
+  <tr><td>\(\mu\), \(\sigma\)</td><td>The mean and the standard deviation of a Gaussian policy (Section 5).</td><td>the unit of the action</td></tr>
+  <tr><td>\(b\)</td><td>A <span class="k">baseline</span>: a number that is subtracted from the return before it is used (Section 5).</td><td>no unit</td></tr>
+  <tr><td>\(A(s, a)\)</td><td>The <span class="k">advantage</span>: \(Q(s, a) - V(s)\): the expected return of taking the action \(a\) in the state \(s\), minus the expected return of following the policy from \(s\).</td><td>no unit</td></tr>
+  <tr><td>\(\rho\)</td><td>The probability ratio: the probability of an action under the new policy, divided by its probability under the old policy. \(\rho\) is the Greek letter rho.</td><td>no unit</td></tr>
+  <tr><td>\(\epsilon_{\text{clip}}\)</td><td>The clip range of PPO (Section 5).</td><td>no unit</td></tr>
+</table></div>
+<p><b>The simulation and the real arm.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(\kappa\)</td><td>The mass ratio: the mass of the real link divided by its mass in the simulator. \(\kappa\) is the Greek letter kappa.</td><td>no unit</td></tr>
+  <tr><td>\(\tau_C\), \(b_v\)</td><td>The two friction parameters of a joint: the Coulomb friction torque and the viscous friction coefficient (Section 6).</td><td>N·m; N·m·s/rad</td></tr>
+  <tr><td>\(P^{\text{sim}}_t\), \(P^{\text{real}}_t\)</td><td>The position of the hand at time step \(t\), in the simulator and on the real arm.</td><td>m</td></tr>
+  <tr><td>\(e_{\text{path}}\)</td><td>The sim-to-real gap of one motion: the mean distance between \(P^{\text{sim}}_t\) and \(P^{\text{real}}_t\) over all time steps (Section 6).</td><td>m</td></tr>
+  <tr><td>\(e_{\text{final}}\)</td><td>The final position error: the distance between the hand and the target at the end of the motion.</td><td>m</td></tr>
+</table></div>
+<p><b>The running example.</b> Sections 3 and 4 use one small task, the corridor. The builds use a grid world and a simulator of the two-joint arm. The milestone uses the course arm with its own numbers.</p>
+
+<div class="part" id="part0"><h2>Section 2. How a living body does it</h2><p>Animals learn from the outcomes of their own actions. So we first look at what experiments have measured, in behaviour and in the brain.</p></div>
+
+<h2 id="body_reward"><span class="num">2.1</span> Learning from reward: trial and error</h2>
+<p><b>The problem.</b> An animal is in a new situation. Nobody shows it what to do. How does it find a good response, and how does it get better at it?</p>
+<p><b>The idea.</b> The animal tries responses. A response that is followed by a good outcome is made more often the next time. Experiments have measured this in behaviour, and they have found a signal in the brain that changes in the way this rule predicts.</p>
+
+<div class="fig"><svg id="fig_law" viewBox="0 0 960 280" role="img" aria-label="Four boxes in a row with a loop back to the first. The situation: a hungry cat in a closed box. A response: the cat claws, pushes or pulls a loop. The consequence: the door opens and the cat reaches food. The next trial: the response that opened the door comes sooner." style="width:100%;height:auto;display:block">
+<text x="480.0" y="38.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">one trial in the puzzle box</text><rect x="40" y="70" width="190" height="110" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="135.0" y="104.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">the situation</text><text x="135.0" y="132.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">a hungry cat</text><text x="135.0" y="154.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">in a closed box</text><line x1="234.0" y1="125.0" x2="252.0" y2="125.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="266.0,125.0 252.0,132.0 252.0,118.0" fill="currentColor"/><rect x="270" y="70" width="190" height="110" rx="12" fill="var(--bg)" stroke="var(--wire)" stroke-width="3"/><text x="365.0" y="104.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">a response</text><text x="365.0" y="132.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">the cat claws,</text><text x="365.0" y="154.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">pushes, pulls a loop</text><line x1="464.0" y1="125.0" x2="482.0" y2="125.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="496.0,125.0 482.0,132.0 482.0,118.0" fill="currentColor"/><rect x="500" y="70" width="190" height="110" rx="12" fill="var(--bg)" stroke="var(--good)" stroke-width="3"/><text x="595.0" y="104.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">the consequence</text><text x="595.0" y="132.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">the door opens;</text><text x="595.0" y="154.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">the cat reaches food</text><line x1="694.0" y1="125.0" x2="712.0" y2="125.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="726.0,125.0 712.0,132.0 712.0,118.0" fill="currentColor"/><rect x="730" y="70" width="190" height="110" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="825.0" y="104.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">the next trial</text><text x="825.0" y="132.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">the response that</text><text x="825.0" y="154.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">worked comes sooner</text><line x1="825.0" y1="184.0" x2="825.0" y2="230.0" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="825.0" y1="230.0" x2="135.0" y2="230.0" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="135.0" y1="230.0" x2="135.0" y2="198.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="135.0,184.0 142.0,198.0 128.0,198.0" fill="currentColor"/><text x="500.0" y="258.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">Thorndike measured the time to escape in each trial. It fell from trial to trial.</text>
+</svg><div class="cap">Learning by trial and error in Thorndike's puzzle box (1898).</div></div>
+
+<h3>What was measured in behaviour</h3>
+<p>In 1898 Edward Thorndike put a hungry cat into a closed box. The box opened only when the cat performed one specific action, such as pressing a lever. Food was outside. At first the cat made many moves that did not help, such as scratching at the door. Then it opened the box by chance. Thorndike measured the time that the cat needed to escape, trial after trial. On average this time fell with each trial.</p>
+<p>Thorndike stated the result as the <span class="k">law of effect</span>: a response that produces a satisfying effect in a situation becomes more likely to occur again in that situation.</p>
+<p>In 1938 B. F. Skinner published a study of the same process. His box lets an animal, a rat or a pigeon, make one simple response again and again, such as pressing a lever. He measured the rate of the response. He called the process <span class="k">operant conditioning</span>. A consequence that makes a response more frequent is called <span class="k">reinforcement</span>. A consequence that makes it less frequent is called punishment. The name reinforcement learning comes from here.</p>
+<p>The law of effect has a known weakness. It does not say in advance which outcomes are satisfying. If we call an outcome satisfying because the response became more frequent, the law says nothing new. Later work replaced it with laws that predict numbers.</p>
+
+<h3>What was measured in the brain</h3>
+<p>Neurons in the midbrain release the substance dopamine. A monkey has about 200,000 of them. Wolfram Schultz and his colleagues recorded the electrical impulses of single dopamine neurons while a monkey received drops of juice. The picture shows the three cases.</p>
+
+<div class="fig"><svg id="fig_dopa" viewBox="0 0 960 432" role="img" aria-label="Three rows of short vertical lines, each line one impulse of a neuron. Row one: a reward comes without warning, and the neuron fires a burst after the reward. Row two: a stimulus predicts the reward; the neuron fires a burst after the stimulus and does not change at the reward. Row three: the stimulus comes but the reward is left out; the neuron fires a burst after the stimulus and pauses at the time of the reward." style="width:100%;height:auto;display:block">
+<text x="480.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">firing of a dopamine neuron in three cases (schematic)</text><text x="30.0" y="98.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="18" text-anchor="start" font-weight="bold">reward, not predicted</text><text x="30.0" y="122.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="start">more reward than predicted</text><line x1="300.0" y1="134.0" x2="900.0" y2="134.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="351.4" y1="132.0" x2="351.4" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="442.1" y1="132.0" x2="442.1" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="780.8" y1="132.0" x2="780.8" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="649.3" y1="132.0" x2="649.3" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="356.5" y1="132.0" x2="356.5" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="559.9" y1="132.0" x2="559.9" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="587.4" y1="132.0" x2="587.4" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="395.8" y1="132.0" x2="395.8" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="740.7" y1="132.0" x2="740.7" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="368.2" y1="132.0" x2="368.2" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="534.7" y1="132.0" x2="534.7" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="610.0" y1="132.0" x2="610.0" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="558.4" y1="132.0" x2="558.4" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="652.1" y1="132.0" x2="652.1" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="742.7" y1="132.0" x2="742.7" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="873.8" y1="132.0" x2="873.8" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="470.5" y1="132.0" x2="470.5" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="689.1" y1="132.0" x2="689.1" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="717.7" y1="132.0" x2="717.7" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="475.6" y1="132.0" x2="475.6" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="300.9" y1="132.0" x2="300.9" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="884.1" y1="132.0" x2="884.1" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="766.9" y1="132.0" x2="766.9" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="757.5" y1="132.0" x2="757.5" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="760.4" y1="132.0" x2="760.4" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="766.9" y1="132.0" x2="766.9" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="779.4" y1="132.0" x2="779.4" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="759.6" y1="132.0" x2="759.6" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="759.8" y1="132.0" x2="759.8" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="771.0" y1="132.0" x2="771.0" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="754.0" y1="132.0" x2="754.0" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="759.4" y1="132.0" x2="759.4" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="769.9" y1="132.0" x2="769.9" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="767.2" y1="132.0" x2="767.2" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="762.8" y1="132.0" x2="762.8" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="768.0" y1="132.0" x2="768.0" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="736.5" y1="132.0" x2="736.5" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="771.2" y1="132.0" x2="771.2" y2="98.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="740.0" y1="80.0" x2="740.0" y2="142.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 5"/><text x="904.0" y="90.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="14" text-anchor="start"></text><text x="750.0" y="160.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="15.5" text-anchor="start" font-weight="bold">prediction error > 0</text><text x="30.0" y="218.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="18" text-anchor="start" font-weight="bold">reward, predicted by a stimulus</text><text x="30.0" y="242.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="start">as much as predicted</text><line x1="300.0" y1="254.0" x2="900.0" y2="254.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="431.2" y1="252.0" x2="431.2" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="797.9" y1="252.0" x2="797.9" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="694.6" y1="252.0" x2="694.6" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="709.7" y1="252.0" x2="709.7" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="792.0" y1="252.0" x2="792.0" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="557.1" y1="252.0" x2="557.1" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="755.2" y1="252.0" x2="755.2" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="827.1" y1="252.0" x2="827.1" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="361.4" y1="252.0" x2="361.4" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="809.9" y1="252.0" x2="809.9" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="536.4" y1="252.0" x2="536.4" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="587.8" y1="252.0" x2="587.8" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="387.8" y1="252.0" x2="387.8" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="719.1" y1="252.0" x2="719.1" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="475.2" y1="252.0" x2="475.2" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="822.7" y1="252.0" x2="822.7" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="465.2" y1="252.0" x2="465.2" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="637.1" y1="252.0" x2="637.1" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="539.8" y1="252.0" x2="539.8" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="667.7" y1="252.0" x2="667.7" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="418.0" y1="252.0" x2="418.0" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="408.2" y1="252.0" x2="408.2" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="477.3" y1="252.0" x2="477.3" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="492.6" y1="252.0" x2="492.6" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="483.3" y1="252.0" x2="483.3" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="498.8" y1="252.0" x2="498.8" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="473.7" y1="252.0" x2="473.7" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="483.8" y1="252.0" x2="483.8" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="498.4" y1="252.0" x2="498.4" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="502.4" y1="252.0" x2="502.4" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="472.6" y1="252.0" x2="472.6" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="487.5" y1="252.0" x2="487.5" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="495.0" y1="252.0" x2="495.0" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="486.5" y1="252.0" x2="486.5" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="506.3" y1="252.0" x2="506.3" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="481.3" y1="252.0" x2="481.3" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="495.2" y1="252.0" x2="495.2" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="482.6" y1="252.0" x2="482.6" y2="218.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="470.0" y1="200.0" x2="470.0" y2="262.0" stroke="var(--s)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 5"/><line x1="740.0" y1="200.0" x2="740.0" y2="262.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 5"/><text x="904.0" y="210.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="14" text-anchor="start"></text><text x="750.0" y="280.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="start" font-weight="bold">prediction error = 0</text><text x="30.0" y="338.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="18" text-anchor="start" font-weight="bold">predicted reward left out</text><text x="30.0" y="362.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="start">less than predicted</text><line x1="300.0" y1="374.0" x2="900.0" y2="374.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="815.2" y1="372.0" x2="815.2" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="376.1" y1="372.0" x2="376.1" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="478.1" y1="372.0" x2="478.1" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="595.7" y1="372.0" x2="595.7" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="879.1" y1="372.0" x2="879.1" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="724.9" y1="372.0" x2="724.9" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="428.2" y1="372.0" x2="428.2" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="627.0" y1="372.0" x2="627.0" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="723.6" y1="372.0" x2="723.6" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="331.1" y1="372.0" x2="331.1" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="707.9" y1="372.0" x2="707.9" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="521.0" y1="372.0" x2="521.0" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="653.8" y1="372.0" x2="653.8" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="701.7" y1="372.0" x2="701.7" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="701.5" y1="372.0" x2="701.5" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="613.8" y1="372.0" x2="613.8" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="632.8" y1="372.0" x2="632.8" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="418.9" y1="372.0" x2="418.9" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="597.1" y1="372.0" x2="597.1" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="375.2" y1="372.0" x2="375.2" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="588.4" y1="372.0" x2="588.4" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="498.8" y1="372.0" x2="498.8" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="493.9" y1="372.0" x2="493.9" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="489.1" y1="372.0" x2="489.1" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="494.6" y1="372.0" x2="494.6" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="489.8" y1="372.0" x2="489.8" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="499.4" y1="372.0" x2="499.4" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="484.8" y1="372.0" x2="484.8" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="493.2" y1="372.0" x2="493.2" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="491.0" y1="372.0" x2="491.0" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="496.9" y1="372.0" x2="496.9" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="494.0" y1="372.0" x2="494.0" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="515.0" y1="372.0" x2="515.0" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="505.5" y1="372.0" x2="505.5" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="505.5" y1="372.0" x2="505.5" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="473.6" y1="372.0" x2="473.6" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="488.9" y1="372.0" x2="488.9" y2="338.0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="470.0" y1="320.0" x2="470.0" y2="382.0" stroke="var(--s)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 5"/><line x1="740.0" y1="320.0" x2="740.0" y2="382.0" stroke="var(--bad)" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 5"/><text x="904.0" y="330.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="14" text-anchor="start"></text><text x="750.0" y="400.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="15.5" text-anchor="start" font-weight="bold">prediction error < 0</text><text x="470.0" y="70.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="16" text-anchor="middle">stimulus</text><text x="740.0" y="70.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="16" text-anchor="middle">time of the reward</text><text x="600.0" y="420.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">time →</text>
+</svg><div class="cap">What recordings from dopamine neurons of monkeys show, drawn as a schematic after Schultz (2016). Each short line is one impulse.</div></div>
+
+<ul>
+  <li><b>A reward that was not predicted.</b> The neuron fires more than before, for a short moment after the reward.</li>
+  <li><b>A reward that was fully predicted.</b> A stimulus, such as a light, comes before every reward. After the monkey has learned this, the neuron no longer changes its firing at the reward. It fires more at the stimulus.</li>
+  <li><b>A predicted reward that is left out.</b> The neuron fires less than before, at the time at which the reward should have come.</li>
+</ul>
+<p>So the neuron does not report the reward itself. It reports the difference between the reward that came and the reward that was predicted. This difference is called the <span class="k">reward prediction error</span>. The large majority of dopamine neurons show this response.</p>
+
+<h3>What is a model, and what is open</h3>
+<p>Section 4 derives a learning rule that uses exactly such an error, the temporal-difference error. The averaged responses of dopamine neurons follow the course of this error in time. This match is a model. It says that the signal has the form of the error that a learning rule needs. The recordings do not show by themselves how the signal changes the connections between neurons.</p>
+<p>The response also has an early part that does not depend on reward. In the first tens to hundreds of milliseconds the neuron responds to any strong stimulus. Only the later part codes the reward prediction error. And neurons in other areas of the brain carry prediction errors too.</p>
+<p><b>What this means for the robot.</b> Learning from reward needs three things: a way to try actions, a number that says how good the outcome was, and a prediction of that number, so that the reward prediction error can be computed. The rest of the chapter builds these three for a machine.</p>
+<p class="small"><b>Sources.</b> For Thorndike's puzzle box and the law of effect we read three reference pages, not Thorndike's own text: "Thorndike, Edward", Encyclopedia.com (his 1898 monograph on cats in puzzle boxes); "Edward Thorndike", Wikipedia (the escape time plotted over the trials); "Law of effect", Wikipedia (the statement of the law and its criticism). For Skinner: "Operant conditioning", Wikipedia (the 1938 book "The Behavior of Organisms", the definitions of reinforcement and punishment). Schultz W., "Dopamine reward prediction error coding", Dialogues in Clinical Neuroscience 18(1), 23–32, 2016. Schultz W., Dayan P. and Montague P. R., "A neural substrate of prediction and reward", Science 275, 1593–1599, 1997 (abstract).</p>
+
+<div class="part" id="part1"><h2>Section 3. The task as a Markov decision process</h2><p>This section gives the task an exact form. It defines the reward, the return and the value functions, and it computes them by hand for a small task.</p></div>
+
+<h2 id="mdp_loop"><span class="num">3.1</span> The agent, the environment and the reward</h2>
+<p><b>The problem.</b> In Chapter 7 a task was given by demonstrations. Now there are none. How do we tell the robot what the task is?</p>
+<p><b>The idea.</b> We describe the task by a number that the robot receives after every action. A good outcome gives a high number. The robot is not told which action is good. It must find the good actions by trying actions.</p>
+<p>Look at the loop in the picture of Section 1. The part that chooses actions is called the <span class="k">agent</span>. Everything that the agent acts on is called the <span class="k">environment</span>. For us the agent is the policy. The environment is the arm with its motors, and the objects around it.</p>
+<p>In time step \(t\) the environment is in the state \(s_t\). The agent chooses an action \(a_t\). The environment moves to the state \(s_{t+1}\) and gives the reward \(r_{t+1}\). Then the loop repeats.</p>
+
+<div class="fig"><svg id="fig_corr" viewBox="0 0 960 300" role="img" aria-label="A row of four cells. The first three are the states s1, s2 and s3. The fourth is the goal. Entering the goal gives the reward plus 1 and ends the episode. In every state there are two actions, left and right. Left of s1 is a wall." style="width:100%;height:auto;display:block">
+<text x="480.0" y="46.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">the corridor</text><rect x="130" y="90" width="170" height="130" fill="var(--panel2)" stroke="var(--line)" stroke-width="3"/><text x="215.0" y="124.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">s₁</text><rect x="300" y="90" width="170" height="130" fill="var(--panel2)" stroke="var(--line)" stroke-width="3"/><text x="385.0" y="124.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">s₂</text><rect x="470" y="90" width="170" height="130" fill="var(--panel2)" stroke="var(--line)" stroke-width="3"/><text x="555.0" y="124.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">s₃</text><rect x="640" y="90" width="170" height="130" fill="none" stroke="var(--good)" stroke-width="4"/><text x="725.0" y="124.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="22" text-anchor="middle" font-weight="bold">goal</text><text x="725.0" y="170.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="19" text-anchor="middle" font-weight="bold">reward +1</text><text x="725.0" y="196.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">episode ends</text><line x1="235.0" y1="250.0" x2="283.0" y2="250.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><polygon points="295.0,250.0 283.0,256.0 283.0,244.0" fill="var(--wire)"/><line x1="195.0" y1="250.0" x2="147.0" y2="250.0" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/><polygon points="135.0,250.0 147.0,244.0 147.0,256.0" fill="var(--muted)"/><line x1="405.0" y1="250.0" x2="453.0" y2="250.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><polygon points="465.0,250.0 453.0,256.0 453.0,244.0" fill="var(--wire)"/><line x1="365.0" y1="250.0" x2="317.0" y2="250.0" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/><polygon points="305.0,250.0 317.0,244.0 317.0,256.0" fill="var(--muted)"/><line x1="575.0" y1="250.0" x2="623.0" y2="250.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><polygon points="635.0,250.0 623.0,256.0 623.0,244.0" fill="var(--wire)"/><line x1="535.0" y1="250.0" x2="487.0" y2="250.0" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/><polygon points="475.0,250.0 487.0,244.0 487.0,256.0" fill="var(--muted)"/><text x="385.0" y="286.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">two actions in every state: left and right</text><text x="116.0" y="161.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="end">wall</text>
+</svg><div class="cap">The corridor: three states and a goal. All other rewards are 0.</div></div>
+
+<h3>The running example: the corridor</h3>
+<p>The picture shows the task that we use for all hand computations. The hand of a robot is in one of three cells of a corridor. The cells are the states \(s_1\), \(s_2\) and \(s_3\). In every state the agent has two actions: move one cell to the left, or one cell to the right. Left of \(s_1\) is a wall. A move against the wall leaves the hand in \(s_1\).</p>
+<p>Right of \(s_3\) is the goal. A move into the goal gives the reward \(+1\). Every other move gives the reward 0.</p>
+<p>The task ends when the hand reaches the goal. One run of the task from its start to its end is called an <span class="k">episode</span>. A state that ends the episode is called a <span class="k">terminal state</span>.</p>
+<h3>State and observation</h3>
+<p>Chapter 7 used the word observation for the input of the policy. The state is the full description of the situation. The observation is what the sensors give of it. In the corridor and in our simulations the agent senses the full state. So in this chapter the two are the same, and we write \(s\).</p>
+<p><b>What this means for the robot.</b> A task is now defined by a reward. Whoever writes the reward decides what the robot will learn to do.</p>
+
+<h2 id="mdp_return"><span class="num">3.2</span> The return and the discount factor</h2>
+<p><b>The problem.</b> A reward says how good one step was. But an action can give a low reward now and lead to high rewards later. What should the agent make large?</p>
+<p><b>The idea.</b> The agent should make the sum of all future rewards large, not the next reward alone. We also multiply a later reward by a factor below 1, so that it counts less than an earlier one. Then a short way to the goal is better than a long one.</p>
+<p>We multiply the reward of the next step by 1, the reward after it by \(\gamma\), the next by \(\gamma^2\), and so on. The sum is the return.</p>
+\[G_t = r_{t+1} + \gamma\, r_{t+2} + \gamma^2\, r_{t+3} + \dots\]
+<h3>A worked case</h3>
+<p>We use \(\gamma = 0.9\) in the corridor. The hand starts in \(s_1\) and moves right three times. The rewards are 0, 0 and 1.</p>
+\[G_0 = 0 + 0.9 \times 0 + 0.9^2 \times 1 = 0.81\]
+<p>Now the hand first moves left against the wall, and then right three times. The rewards are 0, 0, 0 and 1.</p>
+\[G_0 = 0.9^3 \times 1 = 0.729\]
+<p>The detour made the return smaller, although the sum of the rewards is the same.</p>
+<h3>The return obeys a recursion</h3>
+<p>Take the factor \(\gamma\) out of all terms after the first.</p>
+\[G_t = r_{t+1} + \gamma\,\big(r_{t+2} + \gamma\, r_{t+3} + \dots\big) = r_{t+1} + \gamma\, G_{t+1}\]
+<p>The return from now is the next reward plus the discounted return from the next time step. Every method of this chapter uses this equation.</p>
+<p>The discount factor has a second use. In a task that never ends, the sum without discount can grow without limit. With \(\gamma < 1\) and rewards of size at most 1 the sum is at most \(1/(1-\gamma)\). For \(\gamma = 0.9\) this is 10.</p>
+<p><b>What this means for the robot.</b> The goal of the agent is now one number: the return. A reward that comes \(n\) time steps later is multiplied by \(\gamma^n\). With \(\gamma = 0.9\), a reward 22 time steps later counts with a factor below 0.1.</p>
+
+<h2 id="mdp_def"><span class="num">3.3</span> The Markov decision process and the policy</h2>
+<p><b>The problem.</b> To compute anything about a task, we need its exact description. Which parts must be given?</p>
+<p><b>The idea.</b> Four parts are enough, if the next state depends only on the present state and the action. A task of this form is called a <span class="k">Markov decision process</span>.</p>
+<ul>
+  <li>the set of states;</li>
+  <li>the set of actions;</li>
+  <li>the <span class="k">transition probability</span> \(P(s' \mid s, a)\): the probability that the action \(a\) in the state \(s\) leads to the state \(s'\);</li>
+  <li>the reward for each such step, and the discount factor \(\gamma\).</li>
+</ul>
+<p>The condition on the next state is called the <span class="k">Markov property</span>. It says that the past changes the future only through the present state. Given the present state, the earlier states and actions add no information about the next state. For the arm, the joint angles alone do not have this property. Two arms with the same angles and different joint velocities move on differently. The joint angles together with the joint velocities do have it, because the equation of motion of Chapter 3 computes the accelerations from these two and the torques.</p>
+<p>In the corridor every move has one certain result. So each transition probability is 1 or 0. A real arm with noise in its sensors and friction in its joints has transitions that are not certain.</p>
+<h3>The policy can be random</h3>
+<p>In Chapter 7 the policy gave one action for each observation. In this chapter the policy gives a probability for each action, \(\pi(a \mid s)\). The agent then draws its action by chance with these probabilities. Section 4 shows why the agent needs this: it must try actions to learn about them.</p>
+<p>Two policies for the corridor serve as examples.</p>
+<ul>
+  <li><b>Always right.</b> \(\pi(\text{right} \mid s) = 1\) in every state.</li>
+  <li><b>Random.</b> \(\pi(\text{right} \mid s) = \pi(\text{left} \mid s) = 0.5\) in every state.</li>
+</ul>
+<p><b>What this means for the robot.</b> The states of a robot task must hold the velocities as well as the positions. With that, the task is a Markov decision process, and the tools of the next sections apply.</p>
+
+<h2 id="mdp_bellman"><span class="num">3.4</span> Value functions and the Bellman equation</h2>
+<p><b>The problem.</b> The agent is in some state. Is this a good state to be in? And which action is the better one here?</p>
+<p><b>The idea.</b> We give each state a number: the return that the agent can expect from there. This number is the value of the state. A recursion links the value of a state to the values of the states that follow it. With it, values can be computed without playing out whole episodes.</p>
+<h3>The value function</h3>
+<p>The value function \(V^\pi(s)\) is the expected return when the agent starts in \(s\) and follows the policy \(\pi\). "Expected" means the average over many episodes. The average is needed because the policy, and possibly the environment, are random.</p>
+
+<div class="fig"><svg id="fig_backup" viewBox="0 0 960 460" role="img" aria-label="A tree. On top the state s. Two branches go down to the actions left and right, each with the probability that the policy gives it. From each action an arrow with the reward r leads to the next state s prime, which has the value gamma times V of s prime." style="width:100%;height:auto;display:block">
+<text x="480.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">one step from the state s</text><circle cx="480.0" cy="90.0" r="26" fill="none" stroke="var(--s)" stroke-width="4"/><text x="480.0" y="98.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">s</text><line x1="458.0" y1="108.0" x2="327.9" y2="188.6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="316.0,196.0 324.2,182.7 331.6,194.6" fill="currentColor"/><circle cx="300.0" cy="210.0" r="12" fill="var(--wire)"/><text x="278.0" y="204.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="18" text-anchor="end" font-weight="bold">left</text><text x="372.0" y="146.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="end">π(left | s)</text><line x1="300.0" y1="224.0" x2="300.0" y2="286.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="300.0,300.0 293.0,286.0 307.0,286.0" fill="currentColor"/><text x="286.0" y="268.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="17" text-anchor="end">reward r</text><circle cx="300.0" cy="330.0" r="26" fill="none" stroke="var(--s)" stroke-width="4"/><text x="300.0" y="338.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold" font-style="italic">s′</text><text x="300.0" y="388.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="19" text-anchor="middle" font-weight="bold">γ · V(s′)</text><line x1="502.0" y1="108.0" x2="632.1" y2="188.6" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="644.0,196.0 628.4,194.6 635.8,182.7" fill="currentColor"/><circle cx="660.0" cy="210.0" r="12" fill="var(--wire)"/><text x="682.0" y="204.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="18" text-anchor="start" font-weight="bold">right</text><text x="588.0" y="146.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">π(right | s)</text><line x1="660.0" y1="224.0" x2="660.0" y2="286.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="660.0,300.0 653.0,286.0 667.0,286.0" fill="currentColor"/><text x="674.0" y="268.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="17" text-anchor="start">reward r</text><circle cx="660.0" cy="330.0" r="26" fill="none" stroke="var(--s)" stroke-width="4"/><text x="660.0" y="338.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold" font-style="italic">s′</text><text x="660.0" y="388.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="19" text-anchor="middle" font-weight="bold">γ · V(s′)</text><text x="480.0" y="436.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">V(s) = the average over the actions of   r + γ V(s′)</text>
+</svg><div class="cap">The idea of the Bellman equation. The value of a state is the reward of the next step plus the discounted value of the next state, averaged over the actions.</div></div>
+
+<h3>The Bellman equation</h3>
+<p>Use the recursion of the return, \(G_t = r_{t+1} + \gamma\, G_{t+1}\). Take the average of both sides over all that can happen from the state \(s\). The average of \(G_{t+1}\) is the value of the next state. In a task where each action has one certain result, such as the corridor, this gives</p>
+\[V^\pi(s) = \sum_{a} \pi(a \mid s)\,\big(r + \gamma\, V^\pi(s')\big)\]
+<p>Here \(r\) and \(s'\) are the reward and the next state of the action \(a\). The sum runs over the actions. This is the <span class="k">Bellman equation</span>. When the results of an action are not certain, a second average runs over the next states, with the weights \(P(s' \mid s, a)\).</p>
+<h3>The corridor by hand: the policy "always right"</h3>
+<p>The policy has one action, so the sum has one term. We start at the goal and go backward. The value of the terminal state is 0, because no reward follows it.</p>
+\[V(s_3) = 1 + 0.9 \times 0 = 1\]
+\[V(s_2) = 0 + 0.9 \times V(s_3) = 0.9\]
+\[V(s_1) = 0 + 0.9 \times V(s_2) = 0.81\]
+<p>The value 0.81 of \(s_1\) is the return that we computed in the section before.</p>
+<h3>The corridor by hand: the random policy</h3>
+<p>Now each state has two terms with the weight 0.5. From \(s_1\), the action left leads back to \(s_1\).</p>
+\[\begin{aligned}
+V(s_1) &= 0.5 \times 0.9\, V(s_1) + 0.5 \times 0.9\, V(s_2)\\
+V(s_2) &= 0.5 \times 0.9\, V(s_1) + 0.5 \times 0.9\, V(s_3)\\
+V(s_3) &= 0.5 \times 0.9\, V(s_2) + 0.5 \times 1
+\end{aligned}\]
+<p>These are three linear equations with three unknowns. Solve the first for \(V(s_1)\), put it into the second, and so on. The result is</p>
+\[V(s_1) = 0.429 \qquad V(s_2) = 0.524 \qquad V(s_3) = 0.736\]
+<p>Every value is lower than under "always right". The random policy takes steps that do not lead toward the goal. Each such step multiplies the return by 0.9.</p>
+<h3>The action-value function</h3>
+<p>The value of a state does not yet say which action to take. For that we give a number to each pair of a state and an action. \(Q^\pi(s, a)\) is the expected return when the agent takes the action \(a\) in the state \(s\) and follows \(\pi\) afterward. The same averaging gives</p>
+\[Q^\pi(s, a) = r + \gamma\, V^\pi(s')\]
+<h3>The best policy</h3>
+<p>A policy is best when no other policy has a higher value in any state. Its value functions are written \(V^*\) and \(Q^*\). In each state the best policy takes the action with the highest \(Q^*\). So \(V^*(s') = \max_{a'} Q^*(s', a')\). Put this into the line above.</p>
+\[Q^*(s, a) = r + \gamma \max_{a'} Q^*(s', a')\]
+<p>This is the <span class="k">Bellman optimality equation</span>. For the corridor it gives the table below. We again start at the goal.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>state</th><th>\(Q^*(s, \text{left})\)</th><th>\(Q^*(s, \text{right})\)</th><th>best action</th></tr>
+  <tr><td>\(s_3\)</td><td>\(0 + 0.9 \times 0.9 = 0.81\)</td><td>\(1 + 0.9 \times 0 = 1\)</td><td>right</td></tr>
+  <tr><td>\(s_2\)</td><td>\(0 + 0.9 \times 0.81 = 0.729\)</td><td>\(0 + 0.9 \times 1 = 0.9\)</td><td>right</td></tr>
+  <tr><td>\(s_1\)</td><td>\(0 + 0.9 \times 0.81 = 0.729\)</td><td>\(0 + 0.9 \times 0.9 = 0.81\)</td><td>right</td></tr>
+</table></div>
+<p>In each row the entry for "left" uses the best value of the state that the move leads to. From \(s_3\) the move left leads to \(s_2\), whose best value is 0.9.</p>
+<p><b>What this means for the robot.</b> If the agent has \(Q^*\), it has the best policy: in each state, take the action with the highest value. We could compute \(Q^*\) here because we knew every transition and every reward. A robot does not know them in advance. The next section finds \(Q^*\) from experience alone.</p>
+<p class="small"><b>Source.</b> Sutton R. S. and Barto A. G., "Reinforcement Learning: An Introduction", second edition, MIT Press, 2018, the chapter on finite Markov decision processes.</p>
+
+<div class="part" id="part2"><h2>Section 4. Learning values by trial and error</h2><p>Section 3 computed the best action values from a full description of the task. This section finds them from experience alone. Then it shows where this method stops for a robot.</p></div>
+
+<h2 id="q_explore"><span class="num">4.1</span> Exploration and exploitation</h2>
+<p><b>The problem.</b> The agent does not know the rewards before it acts. It has tried some actions and found that one of them is good. Should it repeat this action, or try the others?</p>
+<p><b>The idea.</b> It must do both. Most of the time it takes the action with the highest estimated value so far. Sometimes it takes a random action, to find out whether another one is better.</p>
+<p>Taking the action with the highest estimated value is called <span class="k">exploitation</span>. This action is called the <span class="k">greedy</span> action. Taking another action in order to learn about it is called <span class="k">exploration</span>.</p>
+<p>An agent that only exploits can keep a poor action in every episode. In the corridor, suppose the estimates of all actions start at 0, and ties are broken in favour of "left". The agent then moves left against the wall in every step. It never reaches the goal, so it never receives a reward, and its estimates never change.</p>
+<h3>The ε-greedy rule</h3>
+<p>The simplest rule that does both has one parameter, \(\varepsilon\).</p>
+<ul>
+  <li>With the probability \(1 - \varepsilon\), take the greedy action.</li>
+  <li>With the probability \(\varepsilon\), take an action at random, each with the same probability.</li>
+</ul>
+<p>This rule is called <span class="k">ε-greedy</span>. With \(\varepsilon = 0.1\) and two actions, the greedy action is taken with the probability \(0.9 + 0.1 \times 0.5 = 0.95\).</p>
+<p>The choice of \(\varepsilon\) is a trade-off. A large \(\varepsilon\) learns about all actions quickly, and collects little reward while it does. A small \(\varepsilon\) collects more reward from what is known, and learns slowly about the rest. A common practice is to start with a large \(\varepsilon\) and to make it smaller during learning.</p>
+<p><b>What this means for the robot.</b> A learning robot must sometimes take an action that does not have the highest estimated value. On a real arm a random action can ask for a large torque. This is one reason why Section 6 moves the learning into a simulation.</p>
+
+<h2 id="q_learn"><span class="num">4.2</span> Temporal-difference learning and Q-learning</h2>
+<p><b>The problem.</b> Section 3 computed \(Q^*\) from the Bellman optimality equation. That needed every transition and every reward of the task. The agent has only what it experiences: it is in \(s\), takes \(a\), receives \(r\) and arrives in \(s'\). How can it find \(Q^*\) from such steps?</p>
+<p><b>The idea.</b> The agent keeps a table with an estimate \(Q(s, a)\) for every pair. After each step it compares two numbers. One is its old estimate. The other is a new estimate that uses the reward it has just received. It moves the old estimate a little towards the new one.</p>
+<h3>The update</h3>
+<p>The Bellman optimality equation says what the true value must be equal to.</p>
+\[Q^*(s, a) = r + \gamma \max_{a'} Q^*(s', a')\]
+<p>The agent does not know \(Q^*\). But after one step it knows \(r\) and \(s'\), and it has its own table. So it can compute the right side with its present estimates. This number is called the <span class="k">target</span>.</p>
+\[\text{target} = r + \gamma \max_{a'} Q(s', a')\]
+<p>If \(s'\) is a terminal state, the target is \(r\) alone. The difference between the target and the old estimate is the temporal-difference error.</p>
+\[\delta = r + \gamma \max_{a'} Q(s', a') - Q(s, a)\]
+<p>The agent adds a fraction \(\alpha\) of this error to the old estimate. \(\alpha\) is the learning rate, as in Chapter 7.</p>
+\[Q(s, a) \;\leftarrow\; Q(s, a) + \alpha\,\delta\]
+<p>This rule is called <span class="k">Q-learning</span>. Learning from the difference between two estimates that are one time step apart is called <span class="k">temporal-difference learning</span>.</p>
+<p>The target contains one real reward. The old estimate contains none. So the target uses one more measurement than the old estimate. When \(\delta\) is zero for every pair, the table satisfies the Bellman optimality equation, and it is \(Q^*\).</p>
+<p>The error \(\delta\) is the quantity of Section 2. It is positive when the step went better than the table predicted, zero when it went as predicted, and negative when it went worse. This is the pattern of the three recordings from dopamine neurons.</p>
+<h3>The corridor by hand</h3>
+<p>All estimates start at 0. We use \(\alpha = 0.5\) and \(\gamma = 0.9\). In each episode the hand starts in \(s_1\) and moves right three times. The table follows the three updates of each episode.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>episode</th><th>step</th><th>target</th><th>\(\delta\)</th><th>new \(Q(s, \text{right})\)</th></tr>
+  <tr><td>1</td><td>\(s_1 \to s_2\)</td><td>\(0 + 0.9 \times 0 = 0\)</td><td>0</td><td>0</td></tr>
+  <tr><td>1</td><td>\(s_2 \to s_3\)</td><td>\(0 + 0.9 \times 0 = 0\)</td><td>0</td><td>0</td></tr>
+  <tr><td>1</td><td>\(s_3 \to\) goal</td><td>\(1\)</td><td>1</td><td>\(0 + 0.5 \times 1 = 0.5\)</td></tr>
+  <tr><td>2</td><td>\(s_1 \to s_2\)</td><td>\(0 + 0.9 \times 0 = 0\)</td><td>0</td><td>0</td></tr>
+  <tr><td>2</td><td>\(s_2 \to s_3\)</td><td>\(0 + 0.9 \times 0.5 = 0.45\)</td><td>0.45</td><td>\(0 + 0.5 \times 0.45 = 0.225\)</td></tr>
+  <tr><td>2</td><td>\(s_3 \to\) goal</td><td>\(1\)</td><td>0.5</td><td>\(0.5 + 0.5 \times 0.5 = 0.75\)</td></tr>
+  <tr><td>3</td><td>\(s_1 \to s_2\)</td><td>\(0 + 0.9 \times 0.225 = 0.2025\)</td><td>0.2025</td><td>\(0 + 0.5 \times 0.2025 = 0.101\)</td></tr>
+  <tr><td>3</td><td>\(s_2 \to s_3\)</td><td>\(0 + 0.9 \times 0.75 = 0.675\)</td><td>0.45</td><td>\(0.225 + 0.5 \times 0.45 = 0.45\)</td></tr>
+  <tr><td>3</td><td>\(s_3 \to\) goal</td><td>\(1\)</td><td>0.25</td><td>\(0.75 + 0.5 \times 0.25 = 0.875\)</td></tr>
+</table></div>
+<p>Read the last column from episode to episode. In episode 1 only the estimate of the state next to the goal changes. In episode 2 the estimate of the state before it changes, because its target now uses the new estimate of \(s_3\). In episode 3 the estimate of the first state changes. So the reward changes the estimates one state further back in each episode. The estimates of "right" go towards the true values 0.81, 0.9 and 1.</p>
+<p>The estimates of "left" stay at 0 in these episodes, because the agent never took this action. Their true values are 0.729, 0.729 and 0.81. The agent learns them only if it explores.</p>
+
+<h3>Try it: a grid world</h3>
+<div class="fig">
+  <canvas id="gw_cv" width="900" height="560" role="img" aria-label="A grid of four columns and three rows. One cell is a wall. The top right cell is the goal with reward plus 1. The cell below it is a pit with reward minus 1. Each free cell shows the four action values as triangles and an arrow for the greedy action. A dot marks the agent."></canvas>
+  <div class="cap" id="gw_cap"></div>
+  <div class="ctl">
+    <button id="gw_step">One step</button>
+    <button id="gw_ep">One episode</button>
+    <button id="gw_100">100 episodes</button>
+    <button id="gw_reset">Start again</button>
+  </div>
+  <div class="ctl">
+    <label class="sl">exploration \(\varepsilon\) <input id="gw_e" type="range" min="0" max="1" step="0.05" value="0.2"> <span id="gw_ev"></span></label>
+    <label class="sl">discount factor \(\gamma\) <input id="gw_g" type="range" min="0" max="0.99" step="0.01" value="0.9"> <span id="gw_gv"></span></label>
+  </div>
+</div>
+<p>The figure shows a larger task. The agent starts in the bottom left cell. The green cell is the goal, with the reward \(+1\). The red cell is a pit, with the reward \(-1\). Both end the episode. The grey cell is a wall. Each cell shows four numbers. They are the estimates \(Q(s, a)\) for the actions up, right, down and left, each on its own side of the cell. The arrow marks the greedy action.</p>
+<p>Press "One step" a few times and watch one number change after each step. Then press "100 episodes". The arrows now lead from the start to the goal. Set \(\varepsilon\) to 0, start again, and press "100 episodes". Then set \(\gamma\) to 0.5 and compare the numbers far from the goal.</p>
+<p><b>What this means for the robot.</b> Q-learning finds the best policy from experience alone. It needs no model of the task and no demonstrations. It needs a table with one entry for every pair of a state and an action, and it needs many episodes.</p>
+<p class="small"><b>Sources.</b> Watkins C. J. C. H. and Dayan P., "Q-learning", Machine Learning 8, 279–292, 1992 (abstract). It proves that the table converges to \(Q^*\) with probability 1 when every action is tried again and again in every state. The method was introduced in Watkins C. J. C. H., "Learning from delayed rewards", PhD thesis, University of Cambridge, 1989. Sutton and Barto (2018), the chapter on temporal-difference learning.</p>
+
+<h2 id="q_build1"><span class="num">4.3</span> Build 1: Q-learning on a grid world</h2>
+<p><b>The goal.</b> You write Q-learning yourself, on your own computer, for the grid world of the figure. You measure how the exploration and the learning rate change the learning.</p>
+<p><b>The task.</b> The grid has four columns and three rows. The start is the bottom left cell. The top right cell is the goal with the reward \(+1\). The cell below it is the pit with the reward \(-1\). The second cell of the middle row is a wall. A move into the wall or out of the grid leaves the agent where it is. Every other move gives the reward 0.</p>
+<ol>
+  <li><b>Write the environment.</b> Write a function <code>step(state, action)</code> that returns the next state, the reward, and whether the episode has ended.</li>
+  <li><b>Write the table.</b> Make an array with one row per cell and one column per action. Fill it with zeros.</li>
+  <li><b>Write the loop.</b> In every step, choose the action with the ε-greedy rule, call <code>step</code>, compute the target and the error \(\delta\), and update one entry. End an episode after 100 steps if it has not ended by itself.</li>
+  <li><b>Run.</b> Run 500 episodes with \(\alpha = 0.5\), \(\gamma = 0.9\) and \(\varepsilon = 0.2\). After every episode, store the return from the start.</li>
+  <li><b>Check.</b> Print the greedy action of every cell. Compare the values on the shortest path with the powers of 0.9, as in the corridor.</li>
+  <li><b>Measure.</b> Repeat the run for \(\varepsilon = 0\), 0.05, 0.2 and 0.5. Plot the return against the number of the episode, averaged over 20 runs with different random numbers. Then do the same for \(\alpha = 0.05\), 0.5 and 1.</li>
+  <li><b>Explain.</b> Say which setting learns fastest, which one collects the highest return at the end, and why these two are not the same setting.</li>
+</ol>
+<p>The listing shows the centre of the loop. <code>Q</code> is the table, and <code>rng</code> is a random number generator of NumPy.</p>
+<pre class="code"><code>if rng.random() &lt; epsilon:
+    a = rng.integers(4)                 # explore: a random action
+else:
+    a = int(np.argmax(Q[s]))            # exploit: the greedy action
+s_next, r, done = step(s, a)
+target = r if done else r + gamma * np.max(Q[s_next])
+Q[s, a] += alpha * (target - Q[s, a])   # the temporal-difference error, times alpha
+s = s_next</code></pre>
+
+<h2 id="q_table"><span class="num">4.4</span> Why a table fails for a robot</h2>
+<p><b>The problem.</b> The grid world has 11 states and 4 actions, so its table has 44 entries. Can the same table hold a task of the arm?</p>
+<p><b>The idea.</b> It cannot. The states and the actions of an arm are real numbers, and a table needs a finite list. We replace the table by a function with parameters, as Chapter 7 did for the policy.</p>
+<h3>Counting the entries</h3>
+<p>Take the two-joint arm. Its state has two joint angles and two joint velocities. Suppose we divide each of the four numbers into 100 steps. Then there are \(100^4 = 10^8\) states. With 6 joints the state has 12 numbers, and there are \(100^{12} = 10^{24}\) states. No computer stores such a table, and no robot visits each entry even once.</p>
+<p>A table has a second weakness. Each entry is updated alone. An update in one state does not change the estimate of a state that is almost the same.</p>
+<h3>A network in place of the table</h3>
+<p>The neural network of Chapter 7 is a function that takes numbers in and gives numbers out. We let a network take the state and give one value per action. We write it \(Q_\theta(s, a)\). Its training uses the loss of Chapter 7, with the target of Q-learning as the desired output.</p>
+\[L(\theta) = \Big(r + \gamma \max_{a'} Q_\theta(s', a') - Q_\theta(s, a)\Big)^2\]
+<p>Gradient descent on this loss moves \(Q_\theta(s, a)\) towards the target. Using a function with parameters in place of a table is called <span class="k">function approximation</span>. A network gives similar values to similar states. So an update in one state also changes the values of the states near it. This solves the problem of the states.</p>
+<h3>The actions remain</h3>
+<p>The target contains \(\max_{a'}\), the largest value over all actions. With four actions this is a comparison of four numbers. The action of the arm is a vector of desired joint angles, and each of them is a real number. There are infinitely many actions to compare. So Q-learning in this form cannot be used for the arm.</p>
+<p><b>What this means for the robot.</b> For a robot we need a method that produces a real-valued action directly. The next section learns the policy itself, without a maximum over actions.</p>
+
+<div class="part" id="part3"><h2>Section 5. Learning the policy directly</h2><p>This section learns the policy itself. It derives the policy gradient in the simplest case, and then adds the two ideas that make it usable: a critic, and a limit on each change.</p></div>
+
+<h2 id="pg_obj"><span class="num">5.1</span> A policy with parameters, and what to make large</h2>
+<p><b>The problem.</b> Q-learning needs the largest value over all actions, and the arm has infinitely many actions. How can the agent learn without this maximum?</p>
+<p><b>The idea.</b> We give the policy itself parameters, as in Chapter 7, and we change the parameters so that the return grows. We never compare all actions. We only ask in which direction to change the parameters.</p>
+<h3>A Gaussian policy</h3>
+<p>The policy must be random, so that the agent explores. For a real-valued action the usual choice is a <span class="k">Gaussian policy</span>. A network with the parameters \(\theta\) computes a mean \(\mu_\theta(s)\) from the state. The action is drawn from a normal distribution around this mean, with the standard deviation \(\sigma\).</p>
+\[a = \mu_\theta(s) + \sigma\,\xi \qquad \xi \text{ is a random number from the standard normal distribution}\]
+<p>The mean is the most probable action. The noise \(\sigma\,\xi\) is the exploration. With a large \(\sigma\), the drawn actions lie far from the mean.</p>
+<h3>The objective</h3>
+<p>The quantity to make large is the expected return from the start of an episode.</p>
+\[J(\theta) = \text{the average of } G_0 \text{ over the episodes that } \pi_\theta \text{ produces}\]
+<p>Chapter 7 made a loss small by gradient descent. Here we make \(J\) large. So we step in the direction of the gradient and not against it. This is called <span class="k">gradient ascent</span>.</p>
+\[\theta \;\leftarrow\; \theta + \alpha\, \frac{\partial J}{\partial \theta}\]
+<p><b>What this means for the robot.</b> Learning is again a search for parameters with a gradient. The open question is how to get the gradient of \(J\). The return comes out of the environment, and we have no formula for the environment.</p>
+
+<h2 id="pg_reinforce"><span class="num">5.2</span> The policy gradient</h2>
+<p><b>The problem.</b> In Chapter 7 the loss was a formula in \(\theta\), and we took its derivative. Now the return depends on \(\theta\) through the environment, which we cannot differentiate. How do we find \(\partial J / \partial \theta\)?</p>
+<p><b>The idea.</b> We differentiate the probabilities of the actions, not the rewards. The policy is our own formula. We try actions, and we make the actions that were followed by a high return more probable.</p>
+
+<div class="fig"><svg id="fig_gauss" viewBox="0 0 960 420" role="img" aria-label="A bell curve centred on the mean zero shows the probability of each action. A dashed curve shows the reward, which is highest at the action 2. Four dots on the axis mark the sampled actions minus 1, minus 0.2, 0.5 and 1.5, with their rewards minus 9, minus 4.84, minus 2.25 and minus 0.25." style="width:100%;height:auto;display:block">
+<text x="480.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">a Gaussian policy and four sampled actions</text><line x1="120.0" y1="330.0" x2="840.0" y2="330.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="168.0" y1="330.0" x2="168.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="168.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">−3</text><line x1="264.0" y1="330.0" x2="264.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="264.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">−2</text><line x1="360.0" y1="330.0" x2="360.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="360.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">−1</text><line x1="456.0" y1="330.0" x2="456.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="456.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">0</text><line x1="552.0" y1="330.0" x2="552.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="552.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">1</text><line x1="648.0" y1="330.0" x2="648.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="648.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">2</text><line x1="744.0" y1="330.0" x2="744.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="744.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">3</text><line x1="840.0" y1="330.0" x2="840.0" y2="337.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="840.0" y="358.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">4</text><text x="852.0" y="336.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="start">action a</text><polyline points="120.0,329.6 123.6,329.5 127.2,329.4 130.9,329.4 134.5,329.3 138.1,329.2 141.7,329.1 145.3,328.9 148.9,328.8 152.6,328.6 156.2,328.5 159.8,328.3 163.4,328.1 167.0,327.8 170.7,327.6 174.3,327.3 177.9,327.0 181.5,326.6 185.1,326.3 188.7,325.8 192.4,325.4 196.0,324.9 199.6,324.4 203.2,323.8 206.8,323.1 210.5,322.4 214.1,321.6 217.7,320.8 221.3,319.9 224.9,319.0 228.5,317.9 232.2,316.8 235.8,315.6 239.4,314.3 243.0,312.9 246.6,311.5 250.3,309.9 253.9,308.2 257.5,306.4 261.1,304.5 264.7,302.5 268.3,300.4 272.0,298.2 275.6,295.8 279.2,293.3 282.8,290.7 286.4,288.0 290.1,285.1 293.7,282.1 297.3,279.0 300.9,275.8 304.5,272.4 308.1,268.9 311.8,265.3 315.4,261.6 319.0,257.8 322.6,253.8 326.2,249.8 329.8,245.7 333.5,241.4 337.1,237.1 340.7,232.8 344.3,228.3 347.9,223.9 351.6,219.3 355.2,214.8 358.8,210.2 362.4,205.6 366.0,201.1 369.6,196.5 373.3,192.0 376.9,187.6 380.5,183.2 384.1,178.9 387.7,174.7 391.4,170.6 395.0,166.6 398.6,162.7 402.2,159.1 405.8,155.5 409.4,152.2 413.1,149.0 416.7,146.1 420.3,143.4 423.9,140.9 427.5,138.6 431.2,136.6 434.8,134.8 438.4,133.3 442.0,132.1 445.6,131.2 449.2,130.5 452.9,130.1 456.5,130.0 460.1,130.2 463.7,130.6 467.3,131.4 471.0,132.4 474.6,133.7 478.2,135.3 481.8,137.1 485.4,139.2 489.0,141.5 492.7,144.1 496.3,146.9 499.9,149.9 503.5,153.1 507.1,156.5 510.8,160.0 514.4,163.8 518.0,167.6 521.6,171.7 525.2,175.8 528.8,180.0 532.5,184.4 536.1,188.8 539.7,193.2 543.3,197.8 546.9,202.3 550.6,206.9 554.2,211.4 557.8,216.0 561.4,220.5 565.0,225.1 568.6,229.5 572.3,233.9 575.9,238.3 579.5,242.6 583.1,246.8 586.7,250.9 590.4,254.9 594.0,258.8 597.6,262.6 601.2,266.3 604.8,269.9 608.4,273.3 612.1,276.6 615.7,279.9 619.3,282.9 622.9,285.9 626.5,288.7 630.2,291.4 633.8,294.0 637.4,296.4 641.0,298.8 644.6,301.0 648.2,303.1 651.9,305.0 655.5,306.9 659.1,308.7 662.7,310.3 666.3,311.9 669.9,313.3 673.6,314.7 677.2,315.9 680.8,317.1 684.4,318.2 688.0,319.2 691.7,320.2 695.3,321.0 698.9,321.9 702.5,322.6 706.1,323.3 709.7,323.9 713.4,324.5 717.0,325.0 720.6,325.5 724.2,326.0 727.8,326.4 731.5,326.7 735.1,327.1 738.7,327.4 742.3,327.7 745.9,327.9 749.5,328.1 753.2,328.3 756.8,328.5 760.4,328.7 764.0,328.8 767.6,329.0 771.3,329.1 774.9,329.2 778.5,329.3 782.1,329.4 785.7,329.5 789.3,329.5 793.0,329.6 796.6,329.6 800.2,329.7 803.8,329.7 807.4,329.8 811.1,329.8 814.7,329.8 818.3,329.8 821.9,329.9 825.5,329.9 829.1,329.9 832.8,329.9 836.4,329.9 840.0,329.9" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><polyline points="120.0,285.2 123.6,283.2 127.2,281.1 130.9,279.1 134.5,277.1 138.1,275.1 141.7,273.1 145.3,271.1 148.9,269.1 152.6,267.2 156.2,265.2 159.8,263.3 163.4,261.4 167.0,259.5 170.7,257.6 174.3,255.8 177.9,253.9 181.5,252.1 185.1,250.2 188.7,248.4 192.4,246.6 196.0,244.9 199.6,243.1 203.2,241.3 206.8,239.6 210.5,237.9 214.1,236.2 217.7,234.5 221.3,232.8 224.9,231.1 228.5,229.5 232.2,227.8 235.8,226.2 239.4,224.6 243.0,223.0 246.6,221.4 250.3,219.8 253.9,218.3 257.5,216.7 261.1,215.2 264.7,213.7 268.3,212.2 272.0,210.7 275.6,209.2 279.2,207.8 282.8,206.4 286.4,204.9 290.1,203.5 293.7,202.1 297.3,200.7 300.9,199.4 304.5,198.0 308.1,196.7 311.8,195.3 315.4,194.0 319.0,192.7 322.6,191.4 326.2,190.2 329.8,188.9 333.5,187.7 337.1,186.4 340.7,185.2 344.3,184.0 347.9,182.8 351.6,181.7 355.2,180.5 358.8,179.4 362.4,178.2 366.0,177.1 369.6,176.0 373.3,174.9 376.9,173.9 380.5,172.8 384.1,171.8 387.7,170.7 391.4,169.7 395.0,168.7 398.6,167.7 402.2,166.8 405.8,165.8 409.4,164.9 413.1,163.9 416.7,163.0 420.3,162.1 423.9,161.2 427.5,160.4 431.2,159.5 434.8,158.7 438.4,157.8 442.0,157.0 445.6,156.2 449.2,155.4 452.9,154.7 456.5,153.9 460.1,153.2 463.7,152.4 467.3,151.7 471.0,151.0 474.6,150.3 478.2,149.6 481.8,149.0 485.4,148.3 489.0,147.7 492.7,147.1 496.3,146.5 499.9,145.9 503.5,145.3 507.1,144.8 510.8,144.2 514.4,143.7 518.0,143.2 521.6,142.7 525.2,142.2 528.8,141.7 532.5,141.2 536.1,140.8 539.7,140.4 543.3,139.9 546.9,139.5 550.6,139.2 554.2,138.8 557.8,138.4 561.4,138.1 565.0,137.7 568.6,137.4 572.3,137.1 575.9,136.8 579.5,136.5 583.1,136.3 586.7,136.0 590.4,135.8 594.0,135.6 597.6,135.4 601.2,135.2 604.8,135.0 608.4,134.8 612.1,134.7 615.7,134.6 619.3,134.4 622.9,134.3 626.5,134.3 630.2,134.2 633.8,134.1 637.4,134.1 641.0,134.0 644.6,134.0 648.2,134.0 651.9,134.0 655.5,134.0 659.1,134.1 662.7,134.1 666.3,134.2 669.9,134.3 673.6,134.4 677.2,134.5 680.8,134.6 684.4,134.7 688.0,134.9 691.7,135.0 695.3,135.2 698.9,135.4 702.5,135.6 706.1,135.8 709.7,136.1 713.4,136.3 717.0,136.6 720.6,136.9 724.2,137.2 727.8,137.5 731.5,137.8 735.1,138.1 738.7,138.5 742.3,138.8 745.9,139.2 749.5,139.6 753.2,140.0 756.8,140.4 760.4,140.9 764.0,141.3 767.6,141.8 771.3,142.2 774.9,142.7 778.5,143.2 782.1,143.8 785.7,144.3 789.3,144.8 793.0,145.4 796.6,146.0 800.2,146.6 803.8,147.2 807.4,147.8 811.1,148.4 814.7,149.1 818.3,149.7 821.9,150.4 825.5,151.1 829.1,151.8 832.8,152.5 836.4,153.3 840.0,154.0" fill="none" stroke="var(--good)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="1" stroke-dasharray="7 7"/><line x1="456.0" y1="330.0" x2="456.0" y2="116.0" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 6"/><text x="456.0" y="106.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="17" text-anchor="middle" font-weight="bold">mean μ = 0</text><line x1="648.0" y1="330.0" x2="648.0" y2="122.0" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 6"/><text x="656.0" y="116.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="17" text-anchor="start" font-weight="bold">best action a* = 2</text><circle cx="360.0" cy="330.0" r="9" fill="var(--wire)"/><text x="360.0" y="384.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="15.5" text-anchor="middle" font-weight="bold">r = −9</text><circle cx="504.0" cy="330.0" r="9" fill="var(--wire)"/><text x="504.0" y="384.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="15.5" text-anchor="middle" font-weight="bold">r = −2.25</text><circle cx="600.0" cy="330.0" r="9" fill="var(--wire)"/><text x="600.0" y="406.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="15.5" text-anchor="middle" font-weight="bold">r = −0.25</text><circle cx="436.8" cy="330.0" r="9" fill="var(--wire)"/><text x="436.8" y="406.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="15.5" text-anchor="middle" font-weight="bold">r = −4.84</text><text x="129.6" y="274.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="16" text-anchor="start">probability</text><text x="129.6" y="296.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="16" text-anchor="start">of each action</text><text x="772.8" y="202.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="16" text-anchor="start">reward r(a)</text>
+</svg><div class="cap">The one-step example. The policy samples actions around its mean. The actions on the right get the higher rewards.</div></div>
+
+<h3>The one-step example</h3>
+<p>We derive the rule in the simplest case. An episode has one step. There is one state, so we leave it out. The policy has one parameter, its mean \(\mu\). It draws an action \(a\) with the probability density</p>
+\[p(a) = \frac{1}{\sigma\sqrt{2\pi}}\; e^{-\frac{(a - \mu)^2}{2\sigma^2}}\]
+<p>Here \(\pi\) under the root is the number 3.14. The environment gives a reward \(r(a)\). The agent does not know the function \(r\). It only receives the reward of the action that it tried. The objective is the average reward.</p>
+\[J(\mu) = \int p(a)\, r(a)\, da\]
+<p><b>Step 1.</b> Take the derivative with respect to \(\mu\). Only \(p(a)\) contains \(\mu\).</p>
+\[\frac{dJ}{d\mu} = \int \frac{\partial p(a)}{\partial \mu}\, r(a)\, da\]
+<p><b>Step 2.</b> This integral is not yet an average over actions, because \(p(a)\) no longer stands in it as a weight. We bring it back with the derivative of the logarithm. For any positive function, \(\dfrac{\partial \ln p}{\partial \mu} = \dfrac{1}{p}\dfrac{\partial p}{\partial \mu}\). So \(\dfrac{\partial p}{\partial \mu} = p\, \dfrac{\partial \ln p}{\partial \mu}\).</p>
+\[\frac{dJ}{d\mu} = \int p(a)\; \frac{\partial \ln p(a)}{\partial \mu}\; r(a)\, da\]
+<p><b>Step 3.</b> An integral with the weight \(p(a)\) is an average over actions that are drawn from the policy. So we can estimate it from \(N\) actions that the agent really tried.</p>
+\[\frac{dJ}{d\mu} \approx \frac{1}{N}\sum_{i=1}^{N} \frac{\partial \ln p(a_i)}{\partial \mu}\; r_i\]
+<p><b>Step 4.</b> For the Gaussian policy the logarithm is \(\ln p(a) = -\dfrac{(a-\mu)^2}{2\sigma^2}\) plus a term without \(\mu\). Its derivative is</p>
+\[\frac{\partial \ln p(a)}{\partial \mu} = \frac{a - \mu}{\sigma^2}\]
+<p>Put it in.</p>
+\[\boxed{\;\frac{dJ}{d\mu} \approx \frac{1}{N}\sum_{i=1}^{N} \frac{a_i - \mu}{\sigma^2}\; r_i\;}\]
+<p>Read the formula. An action above the mean has a positive factor \(a_i - \mu\). If its reward is positive, its term in the sum is positive, and the update raises the mean. An action below the mean with a positive reward has a negative term, and the update lowers the mean. The estimate needs only the tried actions and their rewards. It needs no formula for \(r\).</p>
+<h3>The numbers by hand</h3>
+<p>Take \(\mu = 0\) and \(\sigma = 1\). The reward, which the agent does not know, is \(r(a) = -(a - 2)^2\). The best action is 2. The agent tries the four actions of the picture.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>action \(a_i\)</th><th>reward \(r_i\)</th><th>\((a_i - \mu)/\sigma^2\)</th><th>product</th></tr>
+  <tr><td>−1.0</td><td>−9.00</td><td>−1.0</td><td>9.000</td></tr>
+  <tr><td>0.5</td><td>−2.25</td><td>0.5</td><td>−1.125</td></tr>
+  <tr><td>1.5</td><td>−0.25</td><td>1.5</td><td>−0.375</td></tr>
+  <tr><td>−0.2</td><td>−4.84</td><td>−0.2</td><td>0.968</td></tr>
+</table></div>
+\[\frac{dJ}{d\mu} \approx \frac{9.000 - 1.125 - 0.375 + 0.968}{4} = 2.117\]
+<p>The estimate is positive. So the mean should move up, towards the best action. With \(\alpha = 0.1\) the new mean is \(0 + 0.1 \times 2.117 = 0.212\).</p>
+<p>For this reward we can also compute the exact gradient. The average of \(-(a-2)^2\) over the policy is \(J(\mu) = -(\mu - 2)^2 - \sigma^2\). Its derivative at \(\mu = 0\) is 4. The estimate from four actions has the right sign and about half the size. An estimate from few samples differs much from one set of samples to the next. This spread is called the <span class="k">variance</span> of the estimate.</p>
+<h3>A baseline lowers the variance</h3>
+<p>Look at the first row of the table. The action −1.0 was the worst one, and yet its product is the largest and positive. The reason is that all rewards are negative. A negative reward times a negative factor pushes the mean away from the action, which here means up. The estimate is right on average, but each term is large.</p>
+<p>We may subtract any fixed number \(b\) from all rewards. The average of \((a - \mu)/\sigma^2\) over the policy is zero, because actions fall above and below the mean equally. So the term with \(b\) adds nothing on average. The number \(b\) is called a baseline. A good choice is the average reward. Here it is \(b = -4.085\).</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>action \(a_i\)</th><th>\(r_i - b\)</th><th>\((a_i - \mu)/\sigma^2\)</th><th>product</th></tr>
+  <tr><td>−1.0</td><td>−4.915</td><td>−1.0</td><td>4.915</td></tr>
+  <tr><td>0.5</td><td>1.835</td><td>0.5</td><td>0.918</td></tr>
+  <tr><td>1.5</td><td>3.835</td><td>1.5</td><td>5.753</td></tr>
+  <tr><td>−0.2</td><td>−0.755</td><td>−0.2</td><td>0.151</td></tr>
+</table></div>
+\[\frac{dJ}{d\mu} \approx \frac{4.915 + 0.918 + 5.753 + 0.151}{4} = 2.934\]
+<p>Now every term has the same sign, and the estimate is closer to 4. With the baseline, the rule reads: make an action more probable if its reward was above the average reward, and less probable if its reward was below it.</p>
+
+<h3>Try it</h3>
+<div class="fig">
+  <canvas id="pg_cv" width="900" height="470" role="img" aria-label="Top: the bell curve of a Gaussian policy over the action, the reward curve with its peak at the best action, and dots for the sampled actions. Bottom: the mean of the policy after each update, which moves towards the best action."></canvas>
+  <div class="cap" id="pg_cap"></div>
+  <div class="ctl">
+    <button id="pg_step">One update</button>
+    <button id="pg_20">20 updates</button>
+    <button id="pg_reset">Start again</button>
+    <button id="pg_base" aria-pressed="false">Baseline: off</button>
+  </div>
+  <div class="ctl">
+    <label class="sl">learning rate \(\alpha\) <input id="pg_a" type="range" min="0.01" max="0.5" step="0.01" value="0.1"> <span id="pg_av"></span></label>
+    <label class="sl">actions per update \(N\) <input id="pg_n" type="range" min="2" max="50" step="1" value="8"> <span id="pg_nv"></span></label>
+  </div>
+</div>
+<p>In each update the policy draws \(N\) actions, receives their rewards, and moves its mean by the formula. Press "20 updates" without the baseline, and watch the path of the mean in the lower plot. Start again, switch the baseline on, and repeat. Then set the learning rate to 0.4.</p>
+
+<h3>The general form</h3>
+<p>An episode with many steps is treated in the same way. We write the probability of the whole episode. It is a product: the policy's probability of each action, times the environment's probability of each transition. The logarithm turns the product into a sum. The transition probabilities do not contain \(\theta\), so their derivatives are zero. Only the terms of the policy remain.</p>
+\[\frac{\partial J}{\partial \theta} \approx \frac{1}{N}\sum_{\text{episodes}}\; \sum_{t=0}^{T-1} \frac{\partial \ln \pi_\theta(a_t \mid s_t)}{\partial \theta}\; \big(G_t - b\big)\]
+<p>The factor of each action is the return that followed it, \(G_t\). Rewards that came before the action do not belong to it, because the action could not change them. For a network, the derivative of \(\ln \pi_\theta\) is computed by the backpropagation of Chapter 7.</p>
+<p>The method that estimates the gradient in this way from whole episodes is called <span class="k">REINFORCE</span>. The gradient is called the <span class="k">policy gradient</span>.</p>
+<p><b>What this means for the robot.</b> The robot can now improve a policy with real-valued actions from its own trials. It needs no model of the environment and no maximum over actions. Its drawback is the variance: the estimate needs many episodes.</p>
+<p class="small"><b>Sources.</b> Williams R. J., "Simple statistical gradient-following algorithms for connectionist reinforcement learning", Machine Learning 8, 229–256, 1992 (abstract). Williams gave this family of methods the name REINFORCE. Sutton and Barto (2018), the chapter on policy gradient methods.</p>
+
+<h2 id="pg_ac"><span class="num">5.3</span> The critic: actor-critic methods</h2>
+<p><b>The problem.</b> REINFORCE waits for the end of an episode to know the return \(G_t\). The return of one episode depends on every random action after time step \(t\). So its variance is high, and learning is slow.</p>
+<p><b>The idea.</b> We learn a value function next to the policy, and we use it in place of the measured return. The value function is an average over many episodes, so its variance is much lower.</p>
+
+<div class="fig"><svg id="fig_ac" viewBox="0 0 960 340" role="img" aria-label="A block diagram. The state goes into two networks. The actor is the policy and gives the action. The critic gives the value of the state. From the reward and the values the advantage is computed. The advantage is fed back to both networks." style="width:100%;height:auto;display:block">
+<text x="620.0" y="26.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="start" font-weight="bold">two networks that learn together</text><rect x="80" y="90" width="230" height="100" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="195.0" y="132.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">state s</text><rect x="400" y="60" width="240" height="80" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="520.0" y="96.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">actor</text><text x="520.0" y="122.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">the policy π</text><rect x="400" y="180" width="240" height="80" rx="12" fill="var(--bg)" stroke="var(--good)" stroke-width="3"/><text x="520.0" y="216.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">critic</text><text x="520.0" y="242.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">the value V(s)</text><line x1="314.0" y1="120.0" x2="382.4" y2="103.3" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="396.0,100.0 384.1,110.1 380.7,96.5" fill="currentColor"/><line x1="314.0" y1="160.0" x2="384.4" y2="208.1" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="396.0,216.0 380.5,213.9 388.4,202.3" fill="currentColor"/><line x1="644.0" y1="100.0" x2="746.0" y2="100.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="760.0,100.0 746.0,107.0 746.0,93.0" fill="currentColor"/><text x="770.0" y="106.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="20" text-anchor="start" font-weight="bold">action a</text><line x1="644.0" y1="220.0" x2="746.0" y2="220.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="760.0,220.0 746.0,227.0 746.0,213.0" fill="currentColor"/><text x="770.0" y="214.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="18" text-anchor="start" font-weight="bold">advantage</text><text x="770.0" y="238.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="start">A = r + γV(s′) − V(s)</text><line x1="860.0" y1="250.0" x2="860.0" y2="300.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round"/><line x1="860.0" y1="300.0" x2="520.0" y2="300.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round"/><line x1="520.0" y1="300.0" x2="520.0" y2="278.0" stroke="var(--good)" stroke-width="3.5" stroke-linecap="round"/><polygon points="520.0,264.0 527.0,278.0 513.0,278.0" fill="var(--good)"/><line x1="520.0" y1="300.0" x2="350.0" y2="300.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round"/><line x1="350.0" y1="300.0" x2="350.0" y2="40.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 6"/><line x1="350.0" y1="40.0" x2="520.0" y2="40.0" stroke="var(--good)" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 6"/><line x1="520.0" y1="40.0" x2="520.0" y2="42.0" stroke="var(--good)" stroke-width="3.5" stroke-linecap="round"/><polygon points="520.0,56.0 513.0,42.0 527.0,42.0" fill="var(--good)"/><text x="600.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">the advantage tells both networks how to change</text>
+</svg><div class="cap">The actor-critic structure. The critic judges each action. The actor changes its policy by this judgement.</div></div>
+
+<p>The picture shows the two parts. The policy is called the <span class="k">actor</span>. A second network estimates the value function \(V(s)\) of the present policy. It is called the <span class="k">critic</span>. A method with both is called an <span class="k">actor-critic</span> method.</p>
+<h3>The advantage</h3>
+<p>A common and good choice of baseline for the state \(s\) is the value of that state, \(b = V(s)\). The factor of an action is then \(Q(s, a) - V(s)\). It is the expected return of taking the action \(a\) in \(s\), minus the expected return of following the policy from \(s\). This is the advantage.</p>
+\[A(s, a) = Q(s, a) - V(s)\]
+<p>Section 3 gave \(Q(s, a) = r + \gamma\, V(s')\). So one step of experience gives an estimate of the advantage.</p>
+\[A(s, a) \approx r + \gamma\, V(s') - V(s)\]
+<p>This is the temporal-difference error \(\delta\) of Section 4, computed with the critic.</p>
+<h3>The two updates</h3>
+<ul>
+  <li><b>The critic</b> is trained as in Section 4. Its loss is the squared temporal-difference error, \(\big(r + \gamma V(s') - V(s)\big)^2\).</li>
+  <li><b>The actor</b> is trained with the policy gradient, with the advantage in place of the return: \(\dfrac{\partial J}{\partial \theta} \approx \text{average of } \dfrac{\partial \ln \pi_\theta(a \mid s)}{\partial \theta}\, A(s, a)\).</li>
+</ul>
+<p><b>What this means for the robot.</b> The agent can now learn from every single step, and with a signal of lower variance. PPO and SAC, the two methods of this chapter that are used on robots, both have this structure.</p>
+
+<h2 id="pg_ppo"><span class="num">5.4</span> Proximal policy optimization (PPO)</h2>
+<p><b>The problem.</b> The policy gradient is estimated from actions that the present policy chose. After one update the policy has changed, and the data no longer belong to it. So each batch of data can be used for one small step only. A larger step can make the policy much worse, and a worse policy then collects worse data.</p>
+<p><b>The idea.</b> We use each batch for several updates, and we use an objective that stops growing when the new policy differs too much from the one that collected the data. The method is called <span class="k">proximal policy optimization</span>, PPO (Schulman and colleagues, 2017).</p>
+<h3>The probability ratio</h3>
+<p>Call the policy that collected the data \(\pi_{\text{old}}\). For each recorded pair \((s, a)\) we compare the new policy with the old one by the ratio of their probabilities.</p>
+\[\rho = \frac{\pi_\theta(a \mid s)}{\pi_{\text{old}}(a \mid s)}\]
+<p>Before any update the two policies are the same, and \(\rho = 1\). A value \(\rho = 1.5\) means that the new policy chooses this action 1.5 times as often as the old one did.</p>
+<h3>The objective without a limit</h3>
+<p>Take the objective "average of \(\rho\, A\)". Its derivative is the average of \(\dfrac{\partial \rho}{\partial \theta} A\). The old policy is fixed, so \(\dfrac{\partial \rho}{\partial \theta} = \dfrac{1}{\pi_{\text{old}}}\dfrac{\partial \pi_\theta}{\partial \theta}\). At the start, where \(\pi_\theta = \pi_{\text{old}}\), this is \(\dfrac{\partial \ln \pi_\theta}{\partial \theta}\). So at the start the gradient of \(\rho\, A\) is the policy gradient of the section before. Making \(\rho\, A\) large raises the probability of actions with a positive advantage, and lowers that of actions with a negative one.</p>
+<p>This objective has no upper bound. For a good action it keeps growing as \(\rho\) grows. Several updates on the same batch would push the policy far from the old one.</p>
+<h3>The clipped objective</h3>
+
+<div class="fig"><svg id="fig_clip" viewBox="0 0 960 340" role="img" aria-label="Two plots of the clipped objective against the probability ratio. Left, for a positive advantage: the objective rises with the ratio and becomes flat above 1.2. Right, for a negative advantage: the objective falls with the ratio and is flat below 0.8." style="width:100%;height:auto;display:block">
+<text x="260.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">advantage A > 0: a good action</text><line x1="80.0" y1="190.0" x2="440.0" y2="190.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="80.0" y1="300.0" x2="80.0" y2="80.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="224.0" y1="184.0" x2="224.0" y2="196.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="224.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="middle">0.8</text><line x1="260.0" y1="184.0" x2="260.0" y2="196.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="260.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="middle">1.0</text><line x1="296.0" y1="184.0" x2="296.0" y2="196.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="296.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="middle">1.2</text><text x="440.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="end">ratio ρ</text><polyline points="80.0,190.0 83.6,189.0 87.3,188.0 90.9,187.0 94.5,186.0 98.2,184.9 101.8,183.9 105.5,182.9 109.1,181.9 112.7,180.9 116.4,179.9 120.0,178.9 123.6,177.9 127.3,176.9 130.9,175.9 134.5,174.8 138.2,173.8 141.8,172.8 145.5,171.8 149.1,170.8 152.7,169.8 156.4,168.8 160.0,167.8 163.6,166.8 167.3,165.8 170.9,164.7 174.5,163.7 178.2,162.7 181.8,161.7 185.5,160.7 189.1,159.7 192.7,158.7 196.4,157.7 200.0,156.7 203.6,155.7 207.3,154.6 210.9,153.6 214.5,152.6 218.2,151.6 221.8,150.6 225.5,149.6 229.1,148.6 232.7,147.6 236.4,146.6 240.0,145.6 243.6,144.5 247.3,143.5 250.9,142.5 254.5,141.5 258.2,140.5 261.8,139.5 265.5,138.5 269.1,137.5 272.7,136.5 276.4,135.5 280.0,134.4 283.6,133.4 287.3,132.4 290.9,131.4 294.5,130.4 298.2,129.4 301.8,128.4 305.5,127.4 309.1,126.4 312.7,125.4 316.4,124.3 320.0,123.3 323.6,122.3 327.3,121.3 330.9,120.3 334.5,119.3 338.2,118.3 341.8,117.3 345.5,116.3 349.1,115.3 352.7,114.2 356.4,113.2 360.0,112.2 363.6,111.2 367.3,110.2 370.9,109.2 374.5,108.2 378.2,107.2 381.8,106.2 385.5,105.2 389.1,104.1 392.7,103.1 396.4,102.1 400.0,101.1 403.6,100.1 407.3,99.1 410.9,98.1 414.5,97.1 418.2,96.1 421.8,95.1 425.5,94.0 429.1,93.0 432.7,92.0 436.4,91.0 440.0,90.0" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" opacity="1" stroke-dasharray="6 6"/><polyline points="80.0,190.0 83.6,189.0 87.3,188.0 90.9,187.0 94.5,186.0 98.2,184.9 101.8,183.9 105.5,182.9 109.1,181.9 112.7,180.9 116.4,179.9 120.0,178.9 123.6,177.9 127.3,176.9 130.9,175.9 134.5,174.8 138.2,173.8 141.8,172.8 145.5,171.8 149.1,170.8 152.7,169.8 156.4,168.8 160.0,167.8 163.6,166.8 167.3,165.8 170.9,164.7 174.5,163.7 178.2,162.7 181.8,161.7 185.5,160.7 189.1,159.7 192.7,158.7 196.4,157.7 200.0,156.7 203.6,155.7 207.3,154.6 210.9,153.6 214.5,152.6 218.2,151.6 221.8,150.6 225.5,149.6 229.1,148.6 232.7,147.6 236.4,146.6 240.0,145.6 243.6,144.5 247.3,143.5 250.9,142.5 254.5,141.5 258.2,140.5 261.8,139.5 265.5,138.5 269.1,137.5 272.7,136.5 276.4,135.5 280.0,134.4 283.6,133.4 287.3,132.4 290.9,131.4 294.5,130.4 298.2,130.0 301.8,130.0 305.5,130.0 309.1,130.0 312.7,130.0 316.4,130.0 320.0,130.0 323.6,130.0 327.3,130.0 330.9,130.0 334.5,130.0 338.2,130.0 341.8,130.0 345.5,130.0 349.1,130.0 352.7,130.0 356.4,130.0 360.0,130.0 363.6,130.0 367.3,130.0 370.9,130.0 374.5,130.0 378.2,130.0 381.8,130.0 385.5,130.0 389.1,130.0 392.7,130.0 396.4,130.0 400.0,130.0 403.6,130.0 407.3,130.0 410.9,130.0 414.5,130.0 418.2,130.0 421.8,130.0 425.5,130.0 429.1,130.0 432.7,130.0 436.4,130.0 440.0,130.0" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><circle cx="260.0" cy="140.0" r="8" fill="currentColor"/><text x="263.6" y="160.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="15" text-anchor="start">flat: no further gain</text><text x="269.0" y="88.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="start">ρ·A, not clipped</text><text x="730.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">advantage A < 0: a bad action</text><line x1="550.0" y1="190.0" x2="910.0" y2="190.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="550.0" y1="300.0" x2="550.0" y2="80.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><line x1="694.0" y1="184.0" x2="694.0" y2="196.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="694.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="middle">0.8</text><line x1="730.0" y1="184.0" x2="730.0" y2="196.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="730.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="middle">1.0</text><line x1="766.0" y1="184.0" x2="766.0" y2="196.0" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><text x="766.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="middle">1.2</text><text x="910.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="end">ratio ρ</text><polyline points="550.0,190.0 553.6,191.0 557.3,192.0 560.9,193.0 564.5,194.0 568.2,195.1 571.8,196.1 575.5,197.1 579.1,198.1 582.7,199.1 586.4,200.1 590.0,201.1 593.6,202.1 597.3,203.1 600.9,204.1 604.5,205.2 608.2,206.2 611.8,207.2 615.5,208.2 619.1,209.2 622.7,210.2 626.4,211.2 630.0,212.2 633.6,213.2 637.3,214.2 640.9,215.3 644.5,216.3 648.2,217.3 651.8,218.3 655.5,219.3 659.1,220.3 662.7,221.3 666.4,222.3 670.0,223.3 673.6,224.3 677.3,225.4 680.9,226.4 684.5,227.4 688.2,228.4 691.8,229.4 695.5,230.4 699.1,231.4 702.7,232.4 706.4,233.4 710.0,234.4 713.6,235.5 717.3,236.5 720.9,237.5 724.5,238.5 728.2,239.5 731.8,240.5 735.5,241.5 739.1,242.5 742.7,243.5 746.4,244.5 750.0,245.6 753.6,246.6 757.3,247.6 760.9,248.6 764.5,249.6 768.2,250.6 771.8,251.6 775.5,252.6 779.1,253.6 782.7,254.6 786.4,255.7 790.0,256.7 793.6,257.7 797.3,258.7 800.9,259.7 804.5,260.7 808.2,261.7 811.8,262.7 815.5,263.7 819.1,264.7 822.7,265.8 826.4,266.8 830.0,267.8 833.6,268.8 837.3,269.8 840.9,270.8 844.5,271.8 848.2,272.8 851.8,273.8 855.5,274.8 859.1,275.9 862.7,276.9 866.4,277.9 870.0,278.9 873.6,279.9 877.3,280.9 880.9,281.9 884.5,282.9 888.2,283.9 891.8,284.9 895.5,286.0 899.1,287.0 902.7,288.0 906.4,289.0 910.0,290.0" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" opacity="1" stroke-dasharray="6 6"/><polyline points="550.0,230.0 553.6,230.0 557.3,230.0 560.9,230.0 564.5,230.0 568.2,230.0 571.8,230.0 575.5,230.0 579.1,230.0 582.7,230.0 586.4,230.0 590.0,230.0 593.6,230.0 597.3,230.0 600.9,230.0 604.5,230.0 608.2,230.0 611.8,230.0 615.5,230.0 619.1,230.0 622.7,230.0 626.4,230.0 630.0,230.0 633.6,230.0 637.3,230.0 640.9,230.0 644.5,230.0 648.2,230.0 651.8,230.0 655.5,230.0 659.1,230.0 662.7,230.0 666.4,230.0 670.0,230.0 673.6,230.0 677.3,230.0 680.9,230.0 684.5,230.0 688.2,230.0 691.8,230.0 695.5,230.4 699.1,231.4 702.7,232.4 706.4,233.4 710.0,234.4 713.6,235.5 717.3,236.5 720.9,237.5 724.5,238.5 728.2,239.5 731.8,240.5 735.5,241.5 739.1,242.5 742.7,243.5 746.4,244.5 750.0,245.6 753.6,246.6 757.3,247.6 760.9,248.6 764.5,249.6 768.2,250.6 771.8,251.6 775.5,252.6 779.1,253.6 782.7,254.6 786.4,255.7 790.0,256.7 793.6,257.7 797.3,258.7 800.9,259.7 804.5,260.7 808.2,261.7 811.8,262.7 815.5,263.7 819.1,264.7 822.7,265.8 826.4,266.8 830.0,267.8 833.6,268.8 837.3,269.8 840.9,270.8 844.5,271.8 848.2,272.8 851.8,273.8 855.5,274.8 859.1,275.9 862.7,276.9 866.4,277.9 870.0,278.9 873.6,279.9 877.3,280.9 880.9,281.9 884.5,282.9 888.2,283.9 891.8,284.9 895.5,286.0 899.1,287.0 902.7,288.0 906.4,289.0 910.0,290.0" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><circle cx="730.0" cy="240.0" r="8" fill="currentColor"/><text x="557.2" y="258.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="15" text-anchor="start">flat: no further gain</text><text x="571.6" y="177.5" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15" text-anchor="start">ρ·A, not clipped (dashed)</text>
+</svg><div class="cap">The clipped objective of PPO for one action, with the clip range 0.2. The thick line is the objective. The dot is the old policy, where the ratio is 1.</div></div>
+
+<p>PPO limits the ratio to the range from \(1 - \epsilon_{\text{clip}}\) to \(1 + \epsilon_{\text{clip}}\). The number \(\epsilon_{\text{clip}}\) is called the clip range. The PPO paper writes it as \(\epsilon\). We add the subscript, because \(\varepsilon\) is the exploration probability of Section 4.1. Limiting a number to a range is called <span class="k">clipping</span>. The objective takes the smaller of the unclipped and the clipped term.</p>
+\[L^{\text{clip}}(\theta) = \text{average of } \min\!\Big(\rho\, A,\;\; \text{clip}\big(\rho,\, 1 - \epsilon_{\text{clip}},\, 1 + \epsilon_{\text{clip}}\big)\, A\Big)\]
+<p>The clip range is usually between 0.1 and 0.3. The picture uses 0.2. The table shows the objective for four cases.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>ratio \(\rho\)</th><th>advantage \(A\)</th><th>\(\rho\, A\)</th><th>clipped term</th><th>the smaller one</th><th>what it means</th></tr>
+  <tr><td>1.5</td><td>+2</td><td>3.0</td><td>\(1.2 \times 2 = 2.4\)</td><td>2.4</td><td>A good action is already much more probable. No further gain.</td></tr>
+  <tr><td>0.5</td><td>+2</td><td>1.0</td><td>\(0.8 \times 2 = 1.6\)</td><td>1.0</td><td>A good action became less probable. The full loss counts.</td></tr>
+  <tr><td>1.5</td><td>−2</td><td>−3.0</td><td>\(1.2 \times (-2) = -2.4\)</td><td>−3.0</td><td>A bad action became more probable. The full loss counts.</td></tr>
+  <tr><td>0.5</td><td>−2</td><td>−1.0</td><td>\(0.8 \times (-2) = -1.6\)</td><td>−1.6</td><td>A bad action is already much less probable. No further gain.</td></tr>
+</table></div>
+<p>In rows 1 and 4 the policy has moved in the right direction by more than the clip range. There the objective is flat. Its derivative is zero, and these pairs no longer change the parameters. In rows 2 and 3 the policy has moved in the wrong direction. There the objective is not clipped, so the mistake is corrected in full.</p>
+<h3>One round of PPO</h3>
+<ol>
+  <li>Run the present policy and record states, actions and rewards for a fixed number of time steps.</li>
+  <li>Compute the advantage of every recorded action with the critic.</li>
+  <li>Make several passes over the batch. In each pass, update the actor by gradient ascent on \(L^{\text{clip}}\), and update the critic on its squared error.</li>
+  <li>Discard the batch and go back to step 1.</li>
+</ol>
+<p>A method that learns only from data of its present policy is called <span class="k">on-policy</span>. PPO is on-policy.</p>
+<p><b>What this means for the robot.</b> PPO is stable and has few settings, and it is the method behind most policies that are trained in simulation. Build 2 uses it. Its weakness is that it discards its data after every round, so it needs very many time steps.</p>
+<p class="small"><b>Sources.</b> Schulman J., Wolski F., Dhariwal P., Radford A. and Klimov O., "Proximal policy optimization algorithms", arXiv:1707.06347, 2017. OpenAI, "Spinning Up in Deep RL", page "Proximal Policy Optimization", for the form of the clipped objective and the usual clip range.</p>
+
+<div class="part" id="part4"><h2>Section 6. From simulation to the real arm, and back</h2><p>This section is the centre of the chapter. It writes a reward and counts the trials. It moves the practice into a simulation. Then it deals with the difference between the simulation and the real arm, in both directions: the policy goes from the simulation to the real arm, and measurements of the real arm go back into the simulation. The milestone does both on the course arm.</p></div>
+
+<h2 id="rob_reward"><span class="num">6.1</span> Designing the reward</h2>
+<p><b>The problem.</b> The agent makes the return as large as it can. It changes its policy only to make the sum of the rewards larger. How do we write a reward that is high only when the robot does the task we mean?</p>
+<p><b>The idea.</b> We write the reward from quantities that the robot can measure, and we check what a policy could do to collect it without doing the task.</p>
+<h3>Sparse and dense rewards</h3>
+<p>Take the task of the builds: move the hand to a target. Call the distance between the hand and the target \(d\), in metres.</p>
+<ul>
+  <li>A <span class="k">sparse reward</span> is zero almost always. Example: \(r = 1\) in a time step in which \(d\) is below 1 cm, and \(r = 0\) otherwise. It is high exactly when the task is done. But a policy that moves at random almost never comes within 1 cm. So it almost never receives a reward, and almost every update is zero. The corridor showed this on a small task: before the first visit to the goal, every update was zero.</li>
+  <li>A <span class="k">dense reward</span> changes in every time step. Example: \(r = -d\). Every step that brings the hand closer raises the reward at once. Writing a reward so that it guides the agent towards the goal is called <span class="k">reward shaping</span>.</li>
+</ul>
+<h3>The reward of Build 2</h3>
+\[r = -d - 0.01\,\lVert a \rVert^2\]
+<p>The first term is high when the hand is close to the target. Its sum over an episode is small when the hand arrives early and stays. The second term is the squared size of the action. It lowers the reward by 0.01 times the squared size of the action. Without it, moving near the target does not lower the reward, and the policy can oscillate around the target.</p>
+<p>The weight 0.01 sets how much the action term counts against the distance term. It is our choice for this task. If it is too large, the best policy is to stand still, because then the action term is zero.</p>
+<p><b>What this means for the robot.</b> The reward defines what the robot learns. A mistake in the reward is not reported as an error. The robot then learns to do something else very well.</p>
+
+<h2 id="rob_sim"><span class="num">6.2</span> The sample cost, and training in simulation</h2>
+<p><b>The problem.</b> Reinforcement learning needs many time steps of experience. How many, and where can a robot get them?</p>
+<p><b>The idea.</b> We count the time steps for one small task. The count shows that the real arm cannot supply them in a reasonable time. A simulation can.</p>
+<h3>A count for the reaching task</h3>
+<p>We trained the reaching policy of Build 2 with PPO. The policy acts 20 times per second. The table shows the mean distance between the hand and the target at the end of an episode, over 50 test episodes.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>time steps of experience</th><th>the same on a real arm</th><th>mean final distance</th></tr>
+  <tr><td>50,000</td><td>42 minutes</td><td>24.5 cm</td></tr>
+  <tr><td>100,000</td><td>1.4 hours</td><td>8.4 cm</td></tr>
+  <tr><td>200,000</td><td>2.8 hours</td><td>4.2 cm</td></tr>
+  <tr><td>300,000</td><td>4.2 hours</td><td>1.6 cm</td></tr>
+</table></div>
+<p>Our run used \(k_p = 50\) and \(k_d = 3\) for both joints. With the gains of the driver, 150 and 10, your numbers will differ from this table. The whole training took 5 minutes on two processor cores. On the real arm the same experience would take 4.2 hours of motion without a pause. And in the first of these hours the policy would move the arm almost at random.</p>
+<p>The number of time steps that a method needs is called its <span class="k">sample cost</span>. A method with a low sample cost is called sample-efficient.</p>
+<h3>Simulation</h3>
+<p>Chapter 3 gave us the equation of motion of the arm, and a way to step it forward in time. That is a simulation. In a simulation a random action breaks nothing, and time runs as fast as the computer allows.</p>
+<p>A simulation can also run many copies of the robot at once. Current simulators compute thousands of copies in parallel on one graphics processor. Isaac Lab reports more than 1.6 million time steps per second for an arm that opens a cabinet, with 16,384 copies on eight graphics processors. MuJoCo MJX is built for the same use. Its documentation says that it works best with thousands or tens of thousands of copies in parallel.</p>
+<p><b>What this means for the robot.</b> The companion arm does its practice in a simulation, away from people. Practice that would take years on the real arm takes hours there. The open question is whether a policy that was trained in the simulation works on the real arm.</p>
+<p class="small"><b>Sources.</b> NVIDIA and collaborators, "Isaac Lab: a GPU-accelerated simulation framework for multi-modal robot learning", arXiv:2511.04831, 2025. MuJoCo documentation, page "MuJoCo XLA (MJX)". The table is our own training run with Stable-Baselines3.</p>
+
+<h2 id="rob_gap"><span class="num">6.3</span> The sim-to-real gap: what differs</h2>
+<p><b>The problem.</b> A policy that was trained in the simulator has only been trained with states of the simulator. On the real arm the same policy makes a different motion. How large is the difference, and where does it come from?</p>
+<p><b>The idea.</b> The simulator is the equation of motion of Chapter 3 with a set of numbers. We go through the simulator part by part and ask where the real arm departs from it. Then we define one number that measures the difference for a motion. The picture shows the two directions in which we then work.</p>
+
+<div class="fig"><svg id="fig_loop" viewBox="0 0 960 400" role="img" aria-label="Two boxes side by side: the simulator on the left and the real arm on the right. An arrow from the simulator to the real arm is labelled sim to real: the trained policy. An arrow from the real arm back to the simulator is labelled real to sim: the measured parameters. Dashed lines from both boxes lead to a third box below, the sim-to-real gap: the same motion in both, compared." style="width:100%;height:auto;display:block">
+<rect x="60" y="90" width="300" height="170" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="210.0" y="126.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">the simulator</text><text x="210.0" y="158.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16.5" text-anchor="middle">equation of motion with</text><text x="210.0" y="181.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16.5" text-anchor="middle">masses, centres of mass, friction</text><text x="210.0" y="226.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="middle">the policy practises here</text><rect x="600" y="90" width="300" height="170" rx="12" fill="var(--bg)" stroke="var(--good)" stroke-width="3"/><text x="750.0" y="126.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">the real arm</text><text x="750.0" y="158.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16.5" text-anchor="middle">its true masses, friction,</text><text x="750.0" y="181.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16.5" text-anchor="middle">motor limits and delays</text><text x="750.0" y="226.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="17" text-anchor="middle">the policy runs here, slowly</text><line x1="364.0" y1="130.0" x2="582.0" y2="130.0" stroke="var(--s)" stroke-width="4" stroke-linecap="round"/><polygon points="596.0,130.0 582.0,137.0 582.0,123.0" fill="var(--s)"/><text x="480.0" y="84.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="20" text-anchor="middle" font-weight="bold">sim to real</text><text x="480.0" y="112.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="16.5" text-anchor="middle">the trained policy</text><line x1="596.0" y1="222.0" x2="378.0" y2="222.0" stroke="var(--good)" stroke-width="4" stroke-linecap="round"/><polygon points="364.0,222.0 378.0,215.0 378.0,229.0" fill="var(--good)"/><text x="480.0" y="252.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="20" text-anchor="middle" font-weight="bold">real to sim</text><text x="480.0" y="278.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="16.5" text-anchor="middle">the measured parameters</text><rect x="330" y="318" width="300" height="62" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="480.0" y="345.0" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="19" text-anchor="middle" font-weight="bold">the sim-to-real gap</text><text x="480.0" y="369.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">same motion in both, compared</text><line x1="210.0" y1="262.0" x2="210.0" y2="349.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 6"/><line x1="210.0" y1="349.0" x2="315.0" y2="349.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><polygon points="326.0,349.0 315.0,354.5 315.0,343.5" fill="var(--muted)"/><line x1="750.0" y1="262.0" x2="750.0" y2="349.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 6"/><line x1="750.0" y1="349.0" x2="645.0" y2="349.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><polygon points="634.0,349.0 645.0,343.5 645.0,354.5" fill="var(--muted)"/>
+</svg><div class="cap">The two directions. The policy goes from the simulator to the real arm. The measurements go from the real arm back to the simulator.</div></div>
+
+<p>Using a policy that was trained in a simulator on the real robot is called <span class="k">sim-to-real transfer</span>. Bringing measurements of the real robot back into the simulator is called real-to-sim. The sim-to-real gap is also called the <span class="k">reality gap</span>.</p>
+<h3>What differs</h3>
+<p>The table follows the simulator of Build 2 from the arm to the sensors.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl wrap1">
+  <tr><th>part</th><th>in our simulator</th><th>on the real arm</th><th>where it is taught</th></tr>
+  <tr><td>Masses, centres of mass, moments of inertia</td><td>The maker's values.</td><td>The values of this one arm. They change when the gripper holds an object.</td><td>Chapter 3, the equation of motion and parameter identification</td></tr>
+  <tr><td>Friction</td><td>Viscous friction only, with one coefficient that we chose.</td><td>Static friction, Coulomb friction and viscous friction, different in every joint.</td><td>Chapter 1, the section on friction</td></tr>
+  <tr><td>Motor limits</td><td>The torque is clipped at the peak torque.</td><td>The motor gives the peak torque only for a short time. Its torque also has a ripple.</td><td>Chapter 1, torque ripple; Chapter 3, rated and peak torque</td></tr>
+  <tr><td>Delays</td><td>None.</td><td>Reading the encoders, computing the action and sending the command each take time.</td><td>Chapter 6, the section on sampling and delay</td></tr>
+  <tr><td>Sensing</td><td>Exact joint angles and joint velocities.</td><td>Angles in steps of the encoder, with a zero offset. The joint velocity is computed from differences of angles, so it carries noise.</td><td>Chapter 1, the encoders; Chapter 2, calibration</td></tr>
+</table></div>
+<h3>One number for the gap</h3>
+<p>We run the same policy from the same start to the same target, once in the simulator and once on the real arm. In every time step we take the position of the hand in both, \(P^{\text{sim}}_t\) and \(P^{\text{real}}_t\). The sim-to-real gap of this motion is the mean distance between the two.</p>
+\[e_{\text{path}} = \frac{1}{T}\sum_{t=1}^{T} \left\lVert P^{\text{sim}}_t - P^{\text{real}}_t \right\rVert\]
+<p>A second number uses only the end of the motion. The final position error \(e_{\text{final}}\) is the distance between the hand and the target after the last time step. We compute it in the simulator and we measure it on the real arm.</p>
+<p><b>What this means for the robot.</b> The gap has causes that we can name, and each cause belongs to a chapter of this book. So there are two ways to close it. The first way makes the simulator more like the real arm. The second way trains a policy that does not depend on the exact numbers. The next two sections teach one way each.</p>
+
+<h2 id="rob_sysid"><span class="num">6.4</span> Real to sim: system identification</h2>
+<p><b>The problem.</b> The simulator uses the maker's masses and a friction coefficient that we chose. Our arm has its own values. How do we make the simulator behave like our arm?</p>
+<p><b>The idea.</b> We measure the real arm and put the measured values into the simulator. Finding the parameters of a model from measurements of the real system is called <span class="k">system identification</span>. Chapter 3 did this for the equation of motion and called it parameter identification.</p>
+<h3>The gravity term</h3>
+<p>Build 1 of Chapter 3 held the arm still in several configurations and read the joint torques. A least-squares fit then gave one factor \(c\) that corrects the gravity term. With more configurations the same fit gives the groups of parameters in the gravity term, such as \(m_2\, l_{c2}\). These groups go into the gravity term of the simulator in place of the maker's values.</p>
+<h3>The friction of a joint</h3>
+<p>Chapter 1 gave the friction of a joint as a measured number. Here is one way to measure it. We move the joint through the same angle at a constant joint velocity \(\dot{q}\), once upward and once downward, and read the torque each time. Gravity acts the same in both directions. Friction acts against the motion, so it changes sign. Half the difference of the two torques is therefore the friction torque at this velocity.</p>
+\[\tau_f(\dot{q}) = \frac{\tau_{\text{up}} - \tau_{\text{down}}}{2}\]
+<p>We model the friction torque of a moving joint with two parameters. \(\tau_C\) is the Coulomb friction torque, which does not depend on the velocity. \(b_v\) is the viscous friction coefficient.</p>
+\[\tau_f(\dot{q}) = \tau_C + b_v\,\dot{q} \qquad \text{for } \dot{q} > 0\]
+<p>Two velocities \(\dot{q}_A\) and \(\dot{q}_B\) give two equations. Subtract the first from the second. Then \(\tau_C\) drops out.</p>
+\[b_v = \frac{\tau_f(\dot{q}_B) - \tau_f(\dot{q}_A)}{\dot{q}_B - \dot{q}_A}\]
+<p>Put \(b_v\) back into the first equation. This gives \(\tau_C\).</p>
+\[\tau_C = \tau_f(\dot{q}_A) - b_v\,\dot{q}_A\]
+<p>Here is one case with numbers. The readings are example values, chosen for this computation. At \(\dot{q}_A = 0.2\) rad/s the friction torque is 0.41 N·m. At \(\dot{q}_B = 0.6\) rad/s it is 0.47 N·m.</p>
+\[b_v = \frac{0.47 - 0.41}{0.6 - 0.2} = 0.15\ \text{N·m·s/rad}\]
+\[\tau_C = 0.41 - 0.15 \times 0.2 = 0.38\ \text{N·m}\]
+<p>With more than two velocities, least squares finds the two parameters, as in Chapter 3.</p>
+<h3>Into the simulator</h3>
+<p>The simulator of Build 2 computes the joint accelerations from the torques. Its friction torque was \(b_v\,\dot{q}\) with the chosen coefficient. We replace it by the identified friction of each joint.</p>
+\[\tau_{\text{friction}} = \tau_C\,\operatorname{sign}(\dot{q}) + b_v\,\dot{q}\]
+<p>The function \(\operatorname{sign}\) is \(+1\) for a positive velocity and \(-1\) for a negative one. So the Coulomb term always acts against the motion.</p>
+<p><b>What this means for the robot.</b> The simulator is now a model of this arm. A policy that is trained in it is trained with the gravity torque and the friction of the real arm. System identification has one limit. It can only correct parameters of terms that the model contains. A cause that the model has no term for, such as a delay, stays in the gap.</p>
+
+<h2 id="rob_dr"><span class="num">6.5</span> Domain randomization: train on many versions of the arm</h2>
+<p><b>The problem.</b> After system identification the parameters of the simulator are still not exact. They also change, for example when the gripper holds an object. A policy that was trained on one set of parameters may give a high return only for that one set.</p>
+<p><b>The idea.</b> We train the policy on many versions of the simulator at once, with different masses and friction. Then its parameters must give a high return for all of them. The real arm is meant to be one more version. Training with randomly varied parameters of the simulation is called <span class="k">domain randomization</span>.</p>
+
+<div class="fig"><svg id="fig_simreal" viewBox="0 0 960 340" role="img" aria-label="Three boxes in a row. Left: the simulation, with six small copies of the arm that differ in mass and friction. Middle: one policy, trained on all copies. Right: the real arm, which is one more copy whose values nobody knows exactly." style="width:100%;height:auto;display:block">
+<text x="480.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">training in simulation, running on the real arm</text><rect x="50" y="80" width="330" height="200" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="215.0" y="112.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">simulation</text><rect x="80" y="132" width="80" height="52" rx="8" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/><line x1="94.0" y1="174.0" x2="113.5" y2="154.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><line x1="113.5" y1="154.0" x2="140.0" y2="148.0" stroke="var(--wire)" stroke-width="2" stroke-linecap="round"/><rect x="80" y="198" width="80" height="52" rx="8" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/><line x1="94.0" y1="240.0" x2="118.7" y2="220.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><line x1="118.7" y1="220.0" x2="148.0" y2="220.0" stroke="var(--wire)" stroke-width="2" stroke-linecap="round"/><rect x="176" y="132" width="80" height="52" rx="8" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/><line x1="190.0" y1="174.0" x2="212.1" y2="154.0" stroke="var(--wire)" stroke-width="4" stroke-linecap="round"/><line x1="212.1" y1="154.0" x2="240.0" y2="148.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><rect x="176" y="198" width="80" height="52" rx="8" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/><line x1="190.0" y1="240.0" x2="217.3" y2="220.0" stroke="var(--wire)" stroke-width="4" stroke-linecap="round"/><line x1="217.3" y1="220.0" x2="248.0" y2="220.0" stroke="var(--wire)" stroke-width="3" stroke-linecap="round"/><rect x="272" y="132" width="80" height="52" rx="8" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/><line x1="286.0" y1="174.0" x2="310.7" y2="154.0" stroke="var(--wire)" stroke-width="5" stroke-linecap="round"/><line x1="310.7" y1="154.0" x2="340.0" y2="148.0" stroke="var(--wire)" stroke-width="4" stroke-linecap="round"/><rect x="272" y="198" width="80" height="52" rx="8" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/><line x1="286.0" y1="240.0" x2="315.9" y2="220.0" stroke="var(--wire)" stroke-width="5" stroke-linecap="round"/><line x1="315.9" y1="220.0" x2="348.0" y2="220.0" stroke="var(--wire)" stroke-width="4" stroke-linecap="round"/><text x="215.0" y="302.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">many copies of the arm, each with</text><text x="215.0" y="324.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">a different mass and friction</text><line x1="384.0" y1="180.0" x2="456.0" y2="180.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="470.0,180.0 456.0,187.0 456.0,173.0" fill="currentColor"/><rect x="474" y="130" width="180" height="100" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="564.0" y="172.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold">policy π</text><text x="564.0" y="200.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">one for all copies</text><line x1="658.0" y1="180.0" x2="730.0" y2="180.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="744.0,180.0 730.0,187.0 730.0,173.0" fill="currentColor"/><rect x="748" y="80" width="170" height="200" rx="12" fill="var(--bg)" stroke="var(--good)" stroke-width="3"/><text x="833.0" y="112.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">the real arm</text><line x1="790.0" y1="250.0" x2="820.0" y2="190.0" stroke="var(--wire)" stroke-width="9" stroke-linecap="round"/><line x1="820.0" y1="190.0" x2="880.0" y2="170.0" stroke="var(--wire)" stroke-width="7" stroke-linecap="round"/><circle cx="790.0" cy="250.0" r="7" fill="currentColor"/><circle cx="820.0" cy="190.0" r="6" fill="currentColor"/><text x="833.0" y="302.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">one more copy with</text><text x="833.0" y="324.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">values nobody knows exactly</text>
+</svg><div class="cap">Domain randomization. The policy is trained on many versions of the arm, so the real arm is one more version.</div></div>
+
+<h3>An example that we can compute</h3>
+<p>Take one joint: the forearm of the course arm about its elbow, with \(I = 0.246\,\text{kg·m}^2\) and a largest gravity torque of 7.08 N·m (Chapter 3). The task is to move the forearm from −0.6 rad to +0.3 rad and to hold it there. The policy is small enough to read. It computes the torque from the tracking error \(e\) and the joint velocity \(\dot{q}\).</p>
+\[\tau = \theta_0 + \theta_1\, e + \theta_2\, \dot{q}\]
+<p>It acts 50 times per second, and each torque takes effect one time step late. The reward in each time step is \(-e^2\). We found the three parameters that give the highest return in the simulation, by a direct search over the three numbers.</p>
+<p>The real forearm may be heavier or lighter than the model. Its mass ratio \(\kappa\) is then different from 1. We found two policies in this way.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>policy</th><th>trained on</th><th>\(\theta_0\) (N·m)</th><th>\(\theta_1\) (N·m/rad)</th><th>\(\theta_2\) (N·m·s/rad)</th></tr>
+  <tr><td>nominal</td><td>\(\kappa = 1\) only</td><td>6.80</td><td>76.1</td><td>−6.25</td></tr>
+  <tr><td>randomized</td><td>nine values of \(\kappa\) from 0.6 to 1.4</td><td>7.59</td><td>106.4</td><td>−8.64</td></tr>
+</table></div>
+
+<div class="fig">
+  <canvas id="sr_cv" width="900" height="470" role="img" aria-label="Left: the joint angle over three seconds for two policies on the same arm. Right: the error near the target, enlarged. One policy was trained on the nominal mass only, the other with domain randomization. A dashed line marks the target angle. A slider sets the ratio of the real mass to the mass of the model."></canvas>
+  <div class="cap" id="sr_cap"></div>
+  <div class="ctl">
+    <label class="sl">real mass / mass in the model, \(\kappa\) <input id="sr_k" type="range" min="0.6" max="1.4" step="0.05" value="1"> <span id="sr_kv"></span></label>
+    <button id="sr_nom" aria-pressed="true">Nominal policy</button>
+    <button id="sr_dr" aria-pressed="true">Randomized policy</button>
+  </div>
+</div>
+<p>The left plot shows the whole motion. The right plot shows the error near the target, enlarged. Leave \(\kappa\) at 1. Both policies reach the target, and the nominal policy is a little more exact. Now move the slider to 1.4. Both policies come to rest below the target, and the randomized policy is closer. Then move the slider to 0.6. Now neither policy comes to rest. The forearm swings back and forth near the target without end, and with the randomized policy the swing is larger. The table gives the error \(q - q_{\text{target}}\) in the last second of the motion.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>\(\kappa\)</th><th>nominal policy: error in the last second</th><th>randomized policy: error in the last second</th></tr>
+  <tr><td>0.6</td><td>swings between 0.011 and 0.060 rad (0.6° and 3.4°)</td><td>swings between −0.046 and 0.042 rad (−2.6° and 2.4°)</td></tr>
+  <tr><td>0.8</td><td>rests at 0.019 rad (1.1°)</td><td>swings between 0.001 and 0.035 rad (0.1° and 2.0°)</td></tr>
+  <tr><td>1.0</td><td>rests at 0.000 rad (0.0°)</td><td>rests at 0.008 rad (0.5°)</td></tr>
+  <tr><td>1.2</td><td>rests at −0.018 rad (−1.0°)</td><td>rests at −0.005 rad (−0.3°)</td></tr>
+  <tr><td>1.4</td><td>rests at −0.036 rad (−2.1°)</td><td>rests at −0.018 rad (−1.0°)</td></tr>
+</table></div>
+<h3>Why the two policies differ</h3>
+<p>Look at the parameters. The nominal policy has \(\theta_0 = 6.80\) N·m. This is close to the gravity torque at the target for the mass of the model, \(7.08 \times \cos 0.3 = 6.76\) N·m. So its constant torque \(\theta_0\) is the gravity torque of the one arm that it was trained on. On a heavier arm this torque is too small, and the arm settles below the target.</p>
+<p>The randomized policy has one \(\theta_0\) for nine different weights, so \(\theta_0\) cannot match them all. The search gave it a larger gain \(\theta_1\) instead. At rest the error is the missing torque divided by \(\theta_1\). So on the heavier arm a larger gain gives a smaller error for the same missing torque. The table shows this at \(\kappa = 1.2\) and \(\kappa = 1.4\).</p>
+<p>The larger gain has two disadvantages. The first is a small error at \(\kappa = 1\), where the nominal policy is nearly exact. The second appears on the lighter arm. The same torque accelerates a lighter arm more, and each torque takes effect one time step late. With the larger gain the correction is then too strong when it arrives, and the forearm swings past the target again and again. We checked the cause: without the delay of one time step, both policies come to rest at \(\kappa = 0.6\). So the randomized policy is the better one on the heavier arm and the worse one on the lighter arm.</p>
+<h3>Our own test on the two-joint arm</h3>
+<p>We also trained the reaching policy of Build 2 twice with PPO, once on the nominal simulator and once with domain randomization. In the randomized training the mass of the forearm was between 0.8 and 1.2 times its value, and the viscous friction coefficient was between 0.02 and 0.10 N·m·s/rad. Both trainings had 300,000 time steps and used \(k_p = 50\) and \(k_d = 3\), as our run in Build 2. Then we tested both policies in the simulator at three masses.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>mass of the forearm</th><th>nominal policy: mean final distance</th><th>randomized policy: mean final distance</th></tr>
+  <tr><td>0.8 times its value</td><td>1.6 cm</td><td>2.0 cm</td></tr>
+  <tr><td>1.0 times its value</td><td>1.6 cm</td><td>2.1 cm</td></tr>
+  <tr><td>1.2 times its value</td><td>1.7 cm</td><td>2.7 cm</td></tr>
+</table></div>
+<p>In this test the randomized policy had the larger error at every mass. Two causes are likely, and we did not test them. The joint controller with gravity compensation already corrects most of the effect of a mass change of 20%, so the error of the nominal policy grows little. And the randomized task is harder, so the same number of time steps leaves a larger error. This test ran in the simulator only, with one training run for each policy.</p>
+<p><b>What this means for the robot.</b> With domain randomization the error on the nominal simulator is larger. Its purpose is a smaller sim-to-real gap. Our test in the simulator did not show a benefit. Whether it helps on the real arm is a question for a measurement on the real arm, and the milestone makes that measurement. The method also needs a choice: which parameters to vary, and how far.</p>
+<p class="small"><b>Source.</b> Tobin J., Fong R., Ray A., Schneider J., Zaremba W. and Abbeel P., "Domain randomization for transferring deep neural networks from simulation to the real world", arXiv:1703.06907, 2017. They randomized the images of a simulator and located real objects to within 1.5 cm with a detector that was trained on no real image.</p>
+
+<h2 id="rob_build2"><span class="num">6.6</span> Build 2: train a reaching policy in your own simulation</h2>
+<p><b>The goal.</b> You write a simulator of the two-joint arm from the equation of motion of Chapter 3. You train a policy in it with PPO, and you measure how exactly it reaches. The milestone then takes this policy to the real arm.</p>
+<p><b>The set-up.</b> It is the set-up of the builds in Chapter 2 and Chapter 7: only the shoulder J2 and the elbow J3 move, and the hand stays in one vertical plane. The simulation uses the numbers of the course arm from Chapter 3. The joints are driven as on the real arm: by the PD law with the gains of the driver for this arm, and with gravity compensation as the feedforward torque (Chapter 4). For J2 and J3 the driver uses \(k_p = 150\) and \(k_d = 10\). The table in Build 1 of Chapter 4 lists the gains of all joints.</p>
+<p><b>The state, the action and the reward.</b></p>
+\[s = (q_1,\; q_2,\; \dot{q}_1,\; \dot{q}_2,\; x_{\text{target}} - x,\; y_{\text{target}} - y) \qquad a = \text{the change of the two desired joint angles}\]
+<p>The action is a pair of numbers between −1 and 1. It is multiplied by 0.03 rad and added to the desired joint angles. The policy acts 20 times per second. So a desired joint angle changes by at most 0.6 rad/s. With \(k_p = 150\), one step of 0.03 rad changes the torque by \(150 \times 0.03 = 4.5\,\text{N·m}\). A step of 0.24 rad would ask for the peak torque of 36 N·m at once. A smaller step makes the reach slower. A larger step makes the torque jump, and a real motor follows such jumps less exactly than the simulated one. An episode has 100 time steps, which is 5 s.</p>
+<p><b>Which numbers come from the maker, and which we choose.</b> The maker gives the rated torque of 11 N·m, the peak torque of 36 N·m, and the joint ranges. The gains \(k_p\) and \(k_d\) are those of the driver for this arm. The maker's model allows J2 and J3 from 0° to 179.9°. With the conversion of Chapter 2, \(q_1 = 180^\circ - \text{J2}\) and \(q_2 = \text{J3} - 172.0^\circ\), this is \(q_1\) from 0.1° to 180° and \(q_2\) from −172° to 7.9°. For this task we choose a smaller range inside it: \(q_1\) from 30° to 150° and \(q_2\) from −150° to −20°. This keeps the elbow 20° away from the straight arm, which is the singularity of Chapter 2, and 22° away from its mechanical stop. A wider range gives the policy a larger workspace. It also contains more configurations whose gravity torque is above the rated torque. The 20 time steps per second, the 0.03 rad per time step, the 100 time steps and the weight 0.01 in the reward are also our choices for this task. So is the viscous friction coefficient \(b_v = 0.05\) N·m·s/rad, as in Chapter 3. This is your simulation. You can change each of our choices, train again and compare. A wrong choice costs only computing time here.</p>
+<p> The reward is that of Section 6.1.</p>
+<ol>
+  <li><b>Install.</b> Install the libraries Gymnasium and Stable-Baselines3 with <code>pip install stable-baselines3</code>. Stable-Baselines3 contains PPO and builds on PyTorch.</li>
+  <li><b>Write the dynamics.</b> Write a function that computes the two joint accelerations from the joint angles, the joint velocities and the torques, with the inertia matrix, the Coriolis and centrifugal terms, the gravity term and the viscous friction of Chapter 3.</li>
+  <li><b>Write the environment.</b> Write a class with the two functions <code>reset</code> and <code>step</code>, as in the listing. <code>reset</code> draws a start configuration and a target. It only draws configurations in which the gravity torque of each joint is below the rated torque of 11 N·m, because the real arm must hold the start and the end of the reach for longer than a short while. <code>step</code> applies the action, integrates the equation of motion over one time step of the policy in 25 smaller steps, and returns the new state and the reward. It limits each torque to the peak torque of 36 N·m, as the motor does.</li>
+  <li><b>Keep the limits inside the environment.</b> Clip the desired joint angles to the chosen joint ranges in <code>step</code>. Then no action of the policy can ask for an angle outside them.</li>
+  <li><b>Test the environment.</b> Send zero actions. The arm must hold its start configuration. Send random actions. The hand must stay within the reach of the arm. Print the largest torque of ten episodes with random actions. This is the torque that exploration asks for. You need this number in the milestone.</li>
+  <li><b>Train.</b> Train PPO for 300,000 time steps. After every 50,000, run 50 test episodes without exploration and store the mean final distance.</li>
+  <li><b>Look.</b> Plot the joint angles and the path of the hand for five test episodes.</li>
+  <li><b>Randomize.</b> In <code>reset</code>, draw the mass of the forearm between 0.8 and 1.2 times its value, and the viscous friction coefficient between 0.02 and 0.10. Keep the gravity compensation at the mass of the model. Train a second policy. Test both policies with the forearm mass at 0.8, 1.0 and 1.2 times its value.</li>
+</ol>
+<pre class="code"><code>import numpy as np, gymnasium as gym
+from gymnasium import spaces
+from stable_baselines3 import PPO
+
+Q_LO = np.radians([30.0, -150.0])          # the joint ranges that we choose,
+Q_HI = np.radians([150.0, -20.0])          # inside the maker's ranges
+KP, KD = driver_gains()                    # the gains of the driver for J2 and J3
+
+class ReachEnv(gym.Env):
+    def __init__(self):
+        self.observation_space = spaces.Box(-np.inf, np.inf, (6,), np.float32)
+        self.action_space = spaces.Box(-1.0, 1.0, (2,), np.float32)
+
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        self.q = self.holdable()                  # start: gravity torque below 11 N·m
+        self.qd = np.zeros(2)
+        self.q_des = self.q.copy()
+        self.target = hand(self.holdable())       # a target that the arm can reach and hold
+        self.t = 0
+        return self.obs(), {}
+
+    def step(self, action):
+        a = np.clip(action, -1.0, 1.0)
+        self.q_des = np.clip(self.q_des + 0.03 * a, Q_LO, Q_HI)   # joint ranges are hard limits
+        for _ in range(25):                                        # joint controller and arm
+            tau = KP * (self.q_des - self.q) - KD * self.qd + gravity(self.q)
+            tau = np.clip(tau, -36.0, 36.0)                        # the peak torque of the motor
+            self.qd += accel(self.q, self.qd, tau) * 0.002         # equation of motion, Chapter 3
+            self.q += self.qd * 0.002
+        d = np.linalg.norm(self.target - hand(self.q))
+        self.t += 1
+        return self.obs(), -d - 0.01 * float(a @ a), False, self.t >= 100, {}
+
+model = PPO("MlpPolicy", ReachEnv(), verbose=1)
+model.learn(total_timesteps=300_000)
+model.save("reach_policy")</code></pre>
+<p>The listing leaves six functions to you. <code>driver_gains()</code> returns the gains \(k_p\) and \(k_d\) of the driver for J2 and J3. <code>hand(q)</code> is the forward kinematics of Chapter 2. <code>gravity(q)</code> and <code>accel(q, qd, tau)</code> are the gravity term and the joint accelerations of Chapter 3. <code>holdable()</code> draws a configuration inside the chosen joint ranges in which both gravity torques are below 11 N·m. <code>obs()</code> returns the six numbers of the state.</p>
+<p><b>What to hand in.</b> The curve of the mean final distance against the time steps, the plot of five test episodes, and the table of the two policies at the three masses.</p>
+<p class="small"><b>Source.</b> Raffin A. and colleagues, Stable-Baselines3, github.com/DLR-RM/stable-baselines3. It implements A2C, DDPG, DQN, HER, PPO, SAC and TD3.</p>
+
+<h2 id="rob_build3"><span class="num">6.7</span> Milestone: from simulation to the real arm, and back</h2>
+<p><b>The goal.</b> The companion arm must learn its motions in a simulator and then make them next to a person. In this milestone you take a trained policy to the course arm and measure the sim-to-real gap. Then you bring your own measurements of the arm into the simulator, train again, and measure the gap again.</p>
+<p><b>The idea.</b> The first half is sim to real: the policy of Build 2 runs on the real arm, and \(e_{\text{path}}\) says how far the real motion is from the simulated one. The second half is real to sim: system identification makes the simulator a model of your arm. If the gap is smaller after that, the parameters that you measured were a cause of it.</p>
+<p><b>Why the real arm does not explore.</b> During training, PPO draws its actions at random. There are two causes not to do this on the real arm. The first is the torque: in step 5 of Build 2 you printed the largest torque that random actions ask for. Compare it with the rated torque of 11 N·m, which a motor can give all the time. The second is the time: 300,000 time steps at 20 per second are \(300{,}000 / 20 = 15{,}000\,\text{s}\), which is more than four hours of motion. So all trial and error happens in the simulator. On the arm the policy runs with its mean action, without the random part. The policy only sets the desired joint angles. The joint controller of Chapter 4 drives the arm.</p>
+<p><b>What you need.</b> The simulator and the trained policy of Build 2. The set-up of the builds in Chapter 7: J1, J4, J5 and J6 hold their angles, and J2 and J3 are driven by the PD law with the gains of the driver for this arm and with gravity compensation. The two numbers \(s\) and \(c\) of each joint from Chapter 2, to convert between the joint angles of the arm and \(q_1\), \(q_2\). Your fitted gravity term from Build 1 of Chapter 3. A ruler.</p>
+<h3>Sim to real</h3>
+<ol>
+  <li><b>Choose the motion.</b> Choose a start configuration and a target for the hand. Compute the gravity torque of both joints at the start, at the target and at the configurations between them, with the formula of Chapter 3. All must be below the rated torque of 11 N·m, because the arm holds these configurations while you measure.</li>
+  <li><b>Run it in the simulator.</b> Run the policy from this start to this target. Store the desired joint angles, the joint angles and the position of the hand \(P^{\text{sim}}_t\) of every time step. Check that all desired joint angles stay inside the joint ranges of Build 2. These lie inside the maker's joint ranges, which are the limits of the arm.</li>
+  <li><b>Go to the start.</b> This policy has never run on a real arm, and the size of the gap is what you are about to measure. The torque is bounded only by the peak torque of 36 N·m, which is 47 N at the hand (Chapter 2). So no person is closer than 0.76 m to the shoulder while the policy runs. Move the arm to the start configuration with a quintic trajectory of Chapter 4.</li>
+  <li><b>Run the policy.</b> In every time step, 20 times per second: read the joint angles and joint velocities, build the state, compute the mean action with <code>model.predict(state, deterministic=True)</code>, add 0.03 rad times the action to the desired joint angles, clip them to the joint ranges of Build 2, and send them to the joint controller. Store the desired and the measured joint angles. Stop after 100 time steps.</li>
+  <li><b>Measure the end.</b> When the arm is at rest, measure the position of the hand with the ruler, as in Chapter 2. The distance to the target is \(e_{\text{final}}\) on the real arm.</li>
+  <li><b>Return.</b> Move the arm back to the start configuration with a quintic trajectory.</li>
+  <li><b>Compute the gap.</b> Compute \(P^{\text{real}}_t\) from the measured joint angles with forward kinematics (Chapter 2). Compute \(e_{\text{path}}\) with the formula of Section 6.3. Plot the measured and the simulated joint angles over time in one plot.</li>
+</ol>
+<h3>Real to sim</h3>
+<ol start="8">
+  <li><b>Measure the friction.</b> For J2 and for J3, move the joint at two constant joint velocities, upward and downward, and read the torques. Compute \(\tau_C\) and \(b_v\) of each joint as in Section 6.4. Use only configurations whose gravity torque is below the rated torque.</li>
+  <li><b>Update the simulator.</b> Put your fitted gravity term from Chapter 3 and your friction parameters into the simulator. Use the same gravity term in the gravity compensation, in the simulator and on the arm.</li>
+  <li><b>Check the simulator without the policy.</b> Send the desired joint angles that you stored in item 4 to the old simulator and to the updated one. Compare both with the measured joint angles of item 4. This shows whether the updated simulator is closer to the arm, before any new training.</li>
+  <li><b>Train again.</b> Train a second policy with PPO in the updated simulator, with the same settings as in Build 2.</li>
+  <li><b>Run and measure again.</b> Do items 2 to 7 with the second policy and the updated simulator.</li>
+  <li><b>Find the parameter that mattered most.</b> Repeat item 10 twice: once with only the gravity term updated, and once with only the friction updated. The update that brings the simulated joint angles closer to the measured ones mattered more.</li>
+</ol>
+<div style="overflow-x:auto"><table class="cmp_tbl wrap1">
+  <tr><th>What you report</th><th>What the milestone asks for</th></tr>
+  <tr><td>\(e_{\text{path}}\) with the first simulator and with the updated one, in millimetres</td><td>the second is smaller than the first</td></tr>
+  <tr><td>\(e_{\text{final}}\) in the simulator and on the real arm, for both policies</td><td>both numbers for both policies, side by side</td></tr>
+  <tr><td>The parameter that mattered most</td><td>one sentence, with the numbers of item 13</td></tr>
+</table></div>
+<p>We chose what the milestone asks for. We also chose the 20 time steps per second, the 0.03 rad per time step and the 100 time steps, as in Build 2. The joint ranges, the rated torque of 11 N·m and the peak torque of 36 N·m come from the maker.</p>
+<h3>When the gap does not shrink</h3>
+<p>Each cause changes the plot of item 7 in its own way. The table lists what you see for each cause, and the section that explains it.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl wrap1">
+  <tr><th>what you see</th><th>the likely cause</th><th>where it is explained</th></tr>
+  <tr><td>The joint angles agree, but the ruler gives a different position of the hand.</td><td>The zero offsets or the link lengths of the kinematic model.</td><td>Chapter 2, calibration</td></tr>
+  <tr><td>The real joint starts later than the simulated one after every change of direction.</td><td>Static friction and Coulomb friction.</td><td>Chapter 1, the section on friction; Section 6.4</td></tr>
+  <tr><td>The real joint comes to rest above or below the simulated angle.</td><td>The gravity term: masses and centres of mass.</td><td>Chapter 3, Build 1 and parameter identification</td></tr>
+  <tr><td>The real joint oscillates and the simulated one does not.</td><td>A delay in the loop, which the simulator does not have.</td><td>Chapter 6, the section on sampling and delay; Chapter 4, choosing the gains</td></tr>
+  <tr><td>The measured torque stays at one value while the simulated torque is higher.</td><td>A torque limit of the motor.</td><td>Chapter 3, rated and peak torque</td></tr>
+  <tr><td>The second policy is less exact than the first already in the simulator.</td><td>The training was too short for the new simulator.</td><td>Section 6.2</td></tr>
+  <tr><td>Both gaps are small and nearly equal.</td><td>The feedback of the joint controller already corrects most of the difference.</td><td>Chapter 4, feedback control</td></tr>
+</table></div>
+<p><b>What this means for the robot.</b> The sim-to-real gap of a policy comes from the errors of the simulator in which it was trained. The simulator is built from the fundamentals of the earlier chapters: the friction of the joint, the equation of motion, the control law. So the measurements of those chapters decide how well a learned motion works on the real companion arm.</p>
+
+<div class="part" id="part5"><h2>Section 7. Advanced topics</h2><p>Training in simulation with PPO is one route. This section shows two others: learning on the real robot from stored experience and demonstrations, and learning a correction to a controller that we already have.</p></div>
+
+<h2 id="adv_real"><span class="num">7.1</span> Learning on the real robot: off-policy methods and demonstrations</h2>
+<p><b>The problem.</b> Some tasks cannot be simulated well. Pushing a plug into a socket depends on contact and friction, and our models do not describe these accurately. For such a task the robot must learn on the real hardware. But Section 6 counted hours of experience for a simple reach, and PPO discards its data after every round.</p>
+<p><b>The idea.</b> Two changes cut the sample cost. The agent keeps every time step it has ever experienced and learns from all of them many times. And it does not start from random actions: it starts from demonstrations, as in Chapter 7.</p>
+<h3>Off-policy learning</h3>
+<p>The agent stores every step \((s, a, r, s')\) in a memory. The memory is called a <span class="k">replay buffer</span>. In each update it draws a random batch of old steps from the buffer and learns from them. A method that can learn from data of earlier policies is called <span class="k">off-policy</span>. Q-learning is off-policy: its target \(r + \gamma \max_{a'} Q(s', a')\) does not contain the policy that chose \(a\).</p>
+<p>The <span class="k">soft actor-critic</span> method, SAC, extends this to real-valued actions (Haarnoja and colleagues, 2018). Its critic is a network \(Q(s, a)\) that takes the action as an input. It is trained on steps from the replay buffer with the squared temporal-difference error. Its actor is a Gaussian policy. The actor is not trained by trying actions and waiting for returns. It is changed so that its actions get a high value from the critic. So the maximum over all actions of Section 4 is replaced by a second network that is trained to output an action with a high value.</p>
+<p>SAC adds one more term to the objective of the actor. The term is larger when the policy is more random. The measure of this randomness is called the <span class="k">entropy</span> of the policy. The term keeps the policy exploring for as long as this does not lower the reward.</p>
+<h3>Starting from demonstrations and corrections</h3>
+<p>The system HIL-SERL (Luo, Xu, Wu and Levine, 2024) combines these parts on real arms. It builds on an off-policy actor-critic method of the SAC family. Its training has three sources of data.</p>
+<ul>
+  <li><b>Demonstrations.</b> A person first gives a small number of demonstrations by teleoperation. They are stored in a buffer of their own. Every batch is drawn half from this buffer and half from the robot's own experience.</li>
+  <li><b>The robot's own trials.</b> The policy runs on the robot, and every step goes into the replay buffer.</li>
+  <li><b>Corrections.</b> A person watches. When the robot moves away from the task, the person takes over for a moment and steers the robot back. These steps are stored too. They are needed often at the start and less and less as the policy improves.</li>
+</ul>
+<p>The reward is sparse. A small network takes the camera image as its input and outputs whether the task is done. The images first pass through a network that was trained before on a large set of photographs.</p>
+<p>The authors report the results on tasks such as inserting a memory module, assembling parts of furniture, and flipping an object in a pan. The policies reached success rates of 100 % on nearly all tasks, after 1 to 2.5 hours of training on the robot for most of them. Policies that were trained by imitation learning on the same amount of human data reached 49.7 % on average. The learned policies were also about 1.8 times faster in carrying out a task.</p>
+<p><b>What this means for the robot.</b> Demonstrations give the starting point, and reinforcement learning improves on it. This answers the problem of this chapter: the robot is no longer limited to what it was shown.</p>
+<p class="small"><b>Sources.</b> Haarnoja T., Zhou A., Abbeel P. and Levine S., "Soft actor-critic: off-policy maximum entropy deep reinforcement learning with a stochastic actor", arXiv:1801.01290, 2018. Luo J., Xu C., Wu J. and Levine S., "Precise and dexterous robotic manipulation via human-in-the-loop reinforcement learning", arXiv:2410.21845, 2024.</p>
+
+<h2 id="adv_resid"><span class="num">7.2</span> Residual reinforcement learning: learning only what the controller misses</h2>
+<p><b>The problem.</b> We already have controllers for most of a task. Chapter 4 moves the hand along a trajectory, and Chapter 6 brings it to an object. A policy that starts from nothing must learn all of this again, at a high sample cost. Only a small part of the task, such as the contact at the end, cannot be done by our controllers.</p>
+<p><b>The idea.</b> We keep the controller, and we let the policy learn a correction that is added to it.</p>
+
+<div class="fig"><svg id="fig_resid" viewBox="0 0 960 310" role="img" aria-label="A block diagram. The state goes into two blocks: a controller that we wrote, and a learned policy. The outputs of the two blocks are added. The sum is the action." style="width:100%;height:auto;display:block">
+<text x="480.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">the action is a sum of two parts</text><rect x="60" y="130" width="190" height="90" rx="12" fill="var(--bg)" stroke="var(--s)" stroke-width="3"/><text x="155.0" y="170.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">state s</text><rect x="340" y="70" width="280" height="80" rx="12" fill="var(--bg)" stroke="var(--muted)" stroke-width="3"/><text x="480.0" y="104.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">controller we wrote</text><text x="480.0" y="130.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="16" text-anchor="middle">Chapters 4 and 6</text><rect x="340" y="200" width="280" height="80" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="480.0" y="234.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="19" text-anchor="middle" font-weight="bold">learned policy π</text><text x="480.0" y="260.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="15.5" text-anchor="middle">trained by reinforcement learning</text><line x1="254.0" y1="160.0" x2="323.8" y2="120.8" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="336.0,114.0 327.2,127.0 320.4,114.7" fill="currentColor"/><line x1="254.0" y1="190.0" x2="323.8" y2="229.2" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="336.0,236.0 320.4,235.3 327.2,223.0" fill="currentColor"/><circle cx="730.0" cy="175.0" r="24" fill="none" stroke="currentColor" stroke-width="3.5"/><text x="730.0" y="184.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="26" text-anchor="middle" font-weight="bold">+</text><line x1="624.0" y1="110.0" x2="696.0" y2="152.8" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="708.0,160.0 692.4,158.9 699.6,146.8" fill="currentColor"/><line x1="624.0" y1="240.0" x2="696.0" y2="197.2" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="708.0,190.0 699.6,203.2 692.4,191.1" fill="currentColor"/><line x1="756.0" y1="175.0" x2="836.0" y2="175.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="850.0,175.0 836.0,182.0 836.0,168.0" fill="currentColor"/><text x="858.0" y="182.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="20" text-anchor="start" font-weight="bold">action a</text>
+</svg><div class="cap">Residual reinforcement learning. The written controller does most of the task. The learned policy adds a correction.</div></div>
+
+<p>The action is the sum of two parts. The controller that we wrote computes the first part from the state. The policy computes the second part, which is called the <span class="k">residual</span>.</p>
+\[a = a_{\text{controller}}(s) + \pi_\theta(s)\]
+<p>At the start of the training the policy gives small numbers, so the robot behaves as the controller alone. It already does most of the task, and its motion stays close to that of the controller. Reinforcement learning then changes the residual so that the return grows. The policy has to learn only the correction: the difference between the action that the task needs and the action of the controller.</p>
+<p>Johannink and colleagues (2018) introduced this method under the name <span class="k">residual reinforcement learning</span>. They used it on a real robot that assembles blocks, a task with contact and with objects that tip over. The feedback controller handled the motion of the arm, which a model describes well. The residual handled the contact and the friction.</p>
+<p>The residual can be limited in size. If each entry of \(\pi_\theta(s)\) is clipped to a small range, the robot never moves far from what the controller alone would do. Then a random action during exploration changes the motion by at most this small range.</p>
+<p><b>What this means for the robot.</b> Learning does not replace the controllers of the earlier chapters. The controllers of the earlier chapters do what a model can describe. Learning adds what the model cannot describe.</p>
+<p class="small"><b>Source.</b> Johannink T., Bahl S., Nair A., Luo J., Kumar A., Loskyll M., Aparicio Ojea J., Solowjow E. and Levine S., "Residual reinforcement learning for robot control", arXiv:1812.03201, 2018.</p>
+
+<div class="part" id="wrap_up"><h2>Homework and summary</h2></div>
+<h3 id="hw">Homework</h3>
+<ol>
+  <li>In the corridor with \(\gamma = 0.9\), the hand starts in \(s_2\), moves left, then right three times. Compute the return.</li>
+  <li>Change the reward of the corridor: every move that does not reach the goal now gives \(-0.1\). Compute \(V\) of the policy "always right" for the three states. Then compute \(Q^*\) for all six pairs.</li>
+  <li>Compute the value function of the random policy in the corridor for \(\gamma = 0.5\). Explain in one sentence why \(V(s_1)\) falls so much more than \(V(s_3)\).</li>
+  <li>Continue the hand computation of Q-learning for a fourth episode, in which the hand moves right, left, right, right, right. Write down every target, every \(\delta\) and every new entry.</li>
+  <li>An agent uses the ε-greedy rule with \(\varepsilon = 0.3\) and four actions. With which probability does it take the greedy action?</li>
+  <li>In the one-step example, take \(\mu = 1\), \(\sigma = 1\) and the sampled actions 0.2, 1.9, 2.5 and 0.6. Estimate \(dJ/d\mu\) without a baseline and with the average reward as the baseline. Compare both with the exact gradient.</li>
+  <li>For the clip range 0.2, compute the clipped objective of PPO for the pairs \((\rho, A) = (1.1, 3)\), \((1.4, 3)\), \((0.7, -1)\) and \((1.3, -1)\). Say for each pair whether it still changes the policy.</li>
+  <li>A reaching reward is \(r = -d\) with no other term. Describe one behaviour that collects a high return and that you would not want on a real arm. Add a term that removes it.</li>
+  <li>The state of Build 2 holds the joint velocities. Explain with the Markov property what goes wrong if they are left out.</li>
+  <li>In the figure on domain randomization, find the range of \(\kappa\) in which the nominal policy has the smaller final error. Explain with the parameters of the two policies why this range is around 1.</li>
+  <li>A joint is moved at constant joint velocity. At 0.3 rad/s the torque is 4.52 N·m upward and 3.60 N·m downward. At 0.9 rad/s it is 4.61 N·m upward and 3.51 N·m downward. Compute \(\tau_C\) and \(b_v\). Then compute the gravity torque at this angle.</li>
+  <li>A motion has four time steps. The distances between the simulated and the real position of the hand are 4 mm, 9 mm, 14 mm and 13 mm. Compute \(e_{\text{path}}\). After system identification the distances are 3 mm, 5 mm, 6 mm and 6 mm. By which fraction did the gap shrink? Name two causes of the gap that system identification of masses and friction cannot remove.</li>
+</ol>
+
+<h3 id="sum">Summary in five lines</h3>
+<ol>
+  <li>A task is a Markov decision process: states, actions, a reward and a discount factor. The agent makes the return large, the discounted sum of its future rewards.</li>
+  <li>A value function gives the expected return. The Bellman equation links the value of a state to the values of the states after it.</li>
+  <li>Q-learning finds the best action values from experience, with the temporal-difference error. It needs exploration, and its table cannot hold real-valued states and actions.</li>
+  <li>The policy gradient changes a policy with parameters directly: it makes actions that did better than expected more probable. A critic lowers the variance of its estimate, and PPO keeps each change small.</li>
+  <li>A robot practises in a simulator. The sim-to-real gap is closed from two sides: system identification brings measurements of the real arm into the simulator, and domain randomization trains on many versions of it. The gap is measured on the real arm.</li>
+</ol>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- shared helpers of the figures ---------- */
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const DEG=180/Math.PI;
+const fx=(v,n)=>{const s=(+v).toFixed(n);return (+s===0?Math.abs(+s).toFixed(n):s).replace('-','−');};
+function T_(ctx,s,x,y,size,col,align,bold){ctx.font=(bold?'600 ':'')+size+'px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';ctx.fillStyle=col;ctx.textAlign=align||'left';ctx.fillText(s,x,y);}
+function L_(ctx,x1,y1,x2,y2,col,w,dash){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([]);}
+const _themeFns=[];
+function onTheme(f){_themeFns.push(f);}
+(function(){const run=()=>_themeFns.forEach(f=>f());const mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',run);
+  if(window.MutationObserver)new MutationObserver(run).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});})();
+
+
+/* ---------- f1_body ---------- */
+
+
+/* ---------- f2_mdp ---------- */
+
+
+/* ---------- f3_q ---------- */
+/* ---------- Q-learning on a grid world ---------- */
+(function(){
+  const cv=$('gw_cv'),ctx=cv.getContext('2d'),cap=$('gw_cap');
+  const NC=4,NR=3,WALL=[1,1],GOAL=[3,0],PIT=[3,1],START=[0,2],ALPHA=0.5;
+  const DX=[0,1,0,-1],DY=[-1,0,1,0];            // up, right, down, left
+  let Q,pos,eps,gam,nEp,nStep,lastRet,ret,pw,last;
+  const id=(c,r)=>r*NC+c,isW=(c,r)=>c===WALL[0]&&r===WALL[1],isG=(c,r)=>c===GOAL[0]&&r===GOAL[1],isP=(c,r)=>c===PIT[0]&&r===PIT[1];
+  function reset(){Q=[];for(let i=0;i<NC*NR;i++)Q.push([0,0,0,0]);pos=START.slice();nEp=0;nStep=0;lastRet=null;ret=0;pw=1;last=null;}
+  function greedy(q){let m=Math.max(...q);const b=[];q.forEach((v,i)=>{if(v===m)b.push(i);});return b[Math.floor(Math.random()*b.length)];}
+  function one(){
+    const s=id(pos[0],pos[1]);const a=Math.random()<eps?Math.floor(Math.random()*4):greedy(Q[s]);
+    let c=pos[0]+DX[a],r=pos[1]+DY[a];if(c<0||c>=NC||r<0||r>=NR||isW(c,r)){c=pos[0];r=pos[1];}
+    const rew=isG(c,r)?1:isP(c,r)?-1:0,done=rew!==0;
+    const target=done?rew:rew+gam*Math.max(...Q[id(c,r)]),d=target-Q[s][a];
+    Q[s][a]+=ALPHA*d;ret+=pw*rew;pw*=gam;nStep++;last={s,a,d,from:pos.slice()};
+    if(done||nStep>=100){nEp++;lastRet=ret;pos=START.slice();nStep=0;ret=0;pw=1;return true;}
+    pos=[c,r];return false;
+  }
+  function draw(){
+    eps=+$('gw_e').value;gam=+$('gw_g').value;$('gw_ev').textContent=eps.toFixed(2);$('gw_gv').textContent=gam.toFixed(2);
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line'),good=css('--good'),bad=css('--bad');
+    ctx.clearRect(0,0,900,560);const S=170,x0=110,y0=25;
+    for(let r=0;r<NR;r++)for(let c=0;c<NC;c++){
+      const x=x0+c*S,y=y0+r*S;ctx.lineWidth=2;ctx.strokeStyle=ln;
+      if(isW(c,r)){ctx.fillStyle=mut;ctx.globalAlpha=0.35;ctx.fillRect(x,y,S,S);ctx.globalAlpha=1;ctx.strokeRect(x,y,S,S);T_(ctx,'wall',x+S/2,y+S/2+6,18,fg,'center');continue;}
+      if(isG(c,r)||isP(c,r)){ctx.fillStyle=isG(c,r)?good:bad;ctx.globalAlpha=0.22;ctx.fillRect(x,y,S,S);ctx.globalAlpha=1;ctx.strokeRect(x,y,S,S);
+        T_(ctx,isG(c,r)?'goal':'pit',x+S/2,y+S/2-6,21,isG(c,r)?good:bad,'center',true);T_(ctx,isG(c,r)?'reward +1':'reward −1',x+S/2,y+S/2+22,17,fg,'center');continue;}
+      const q=Q[id(c,r)],cx=x+S/2,cy=y+S/2,P=[[x,y],[x+S,y],[x+S,y+S],[x,y+S]];
+      for(let a=0;a<4;a++){const v=q[a];ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(P[a][0],P[a][1]);ctx.lineTo(P[(a+1)%4][0],P[(a+1)%4][1]);ctx.closePath();
+        ctx.fillStyle=v>=0?good:bad;ctx.globalAlpha=Math.min(0.75,Math.abs(v)*0.75);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=ln;ctx.lineWidth=1;ctx.stroke();
+        T_(ctx,fx(v,2),cx+DX[a]*S*0.31,cy+DY[a]*S*0.33+6,16,fg,'center',last&&last.s===id(c,r)&&last.a===a);}
+      ctx.lineWidth=2;ctx.strokeStyle=ln;ctx.strokeRect(x,y,S,S);
+      const m=Math.max(...q);if(m!==0||q.some(v=>v!==0)){const a=q.indexOf(m);
+        const ax=cx+DX[a]*20,ay=cy+DY[a]*20;L_(ctx,cx-DX[a]*8,cy-DY[a]*8,ax,ay,fg,4);
+        ctx.beginPath();ctx.moveTo(ax+DX[a]*10,ay+DY[a]*10);ctx.lineTo(ax+DY[a]*8,ay+DX[a]*8);ctx.lineTo(ax-DY[a]*8,ay-DX[a]*8);ctx.closePath();ctx.fillStyle=fg;ctx.fill();}
+      if(c===START[0]&&r===START[1])T_(ctx,'start',x+8,y+S-8,14,mut,'left');
+    }
+    const ax=x0+pos[0]*S+S/2,ay=y0+pos[1]*S+S/2;ctx.beginPath();ctx.arc(ax,ay,13,0,7);ctx.fillStyle=css('--accent');ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=css('--bg');ctx.stroke();
+    let s='Episodes finished: <b>'+nEp+'</b>. ';
+    if(lastRet!==null)s+='Return of the last episode: <b>'+fx(lastRet,3)+'</b>. ';
+    if(last)s+='Last update: δ = <b>'+fx(last.d,3)+'</b>'+(last.d>0?', better than predicted.':last.d<0?', worse than predicted.':', as predicted.');
+    else s+='All values start at 0. The dot is the agent.';
+    cap.innerHTML=s;
+  }
+  function episodes(n){for(let k=0;k<n;k++){let g=0;while(!one()&&g++<200);}draw();}
+  $('gw_step').onclick=()=>{eps=+$('gw_e').value;gam=+$('gw_g').value;one();draw();};
+  $('gw_ep').onclick=()=>{eps=+$('gw_e').value;gam=+$('gw_g').value;episodes(1);};
+  $('gw_100').onclick=()=>{eps=+$('gw_e').value;gam=+$('gw_g').value;episodes(100);};
+  $('gw_reset').onclick=()=>{reset();draw();};$('gw_e').oninput=draw;$('gw_g').oninput=draw;
+  reset();onTheme(draw);draw();
+})();
+
+/* ---------- f4_pg ---------- */
+/* ---------- policy gradient with a Gaussian policy in one dimension ---------- */
+(function(){
+  const cv=$('pg_cv'),ctx=cv.getContext('2d'),cap=$('pg_cap');const AT=2,SG=1;
+  let mu,hist,samples,base=false,ghat=null;
+  const gauss=()=>{let u=0,v=0;while(u===0)u=Math.random();while(v===0)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
+  const R=a=>-(a-AT)*(a-AT);
+  function reset(){mu=0;hist=[0];samples=[];ghat=null;}
+  function update(){
+    const al=+$('pg_a').value,N=+$('pg_n').value;samples=[];let b=0;
+    for(let i=0;i<N;i++){const a=mu+SG*gauss();samples.push([a,R(a)]);b+=R(a)/N;}
+    let g=0;samples.forEach(([a,r])=>{g+=(a-mu)/(SG*SG)*(base?r-b:r)/N;});ghat=g;
+    mu=Math.max(-6,Math.min(8,mu+al*g));hist.push(mu);
+  }
+  function draw(){
+    $('pg_av').textContent=(+$('pg_a').value).toFixed(2);$('pg_nv').textContent=$('pg_n').value;
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line'),acc=css('--accent'),good=css('--good'),wire=css('--wire');
+    ctx.clearRect(0,0,900,470);
+    const x0=70,w=780,yb=230,X=a=>x0+(Math.max(-4,Math.min(6,a))+4)/10*w;
+    L_(ctx,x0,yb,x0+w,yb,mut,2);for(let v=-4;v<=6;v+=2){L_(ctx,X(v),yb,X(v),yb+6,mut,2);T_(ctx,String(v).replace('-','−'),X(v),yb+24,15,mut,'center');}
+    T_(ctx,'action a',x0+w,yb-10,15,mut,'right');
+    ctx.beginPath();for(let i=0;i<=200;i++){const a=-4+10*i/200,y=yb-14-150*Math.max(0,1+R(a)/36);i?ctx.lineTo(X(a),y):ctx.moveTo(X(a),y);}ctx.strokeStyle=good;ctx.lineWidth=3;ctx.setLineDash([7,7]);ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();for(let i=0;i<=200;i++){const a=-4+10*i/200,y=yb-170*Math.exp(-(a-mu)*(a-mu)/2);i?ctx.lineTo(X(a),y):ctx.moveTo(X(a),y);}ctx.strokeStyle=acc;ctx.lineWidth=4;ctx.stroke();
+    L_(ctx,X(AT),yb,X(AT),yb-178,good,2,[4,6]);T_(ctx,'best action',X(AT)+8,40,15,good,'left',true);
+    L_(ctx,X(mu),yb,X(mu),yb-186,acc,2,[4,6]);T_(ctx,'mean μ = '+fx(mu,2),X(mu)-8,22,15,acc,'right',true);
+    samples.forEach(([a])=>{ctx.beginPath();ctx.arc(X(a),yb,6,0,7);ctx.fillStyle=wire;ctx.globalAlpha=0.8;ctx.fill();ctx.globalAlpha=1;});
+    T_(ctx,'reward r(a)',X(5.9),yb-90,15,good,'right');T_(ctx,'policy',X(-3.9),yb-60,15,acc,'left');
+    // the mean after each update
+    const y1=440,h=150,n=Math.max(20,hist.length-1),PX=i=>x0+i/n*w,PY=m=>y1-(Math.max(-1,Math.min(4,m))+1)/5*h;
+    L_(ctx,x0,y1,x0+w,y1,mut,2);L_(ctx,x0,y1,x0,y1-h,mut,2);L_(ctx,x0,PY(AT),x0+w,PY(AT),good,2,[5,6]);
+    [0,2,4].forEach(v=>T_(ctx,String(v),x0-8,PY(v)+5,14,mut,'right'));T_(ctx,'the mean after each update',x0+8,y1-h-6,15,fg,'left',true);T_(ctx,'update',x0+w,y1+20,14,mut,'right');
+    ctx.beginPath();hist.forEach((m,i)=>{i?ctx.lineTo(PX(i),PY(m)):ctx.moveTo(PX(i),PY(m));});ctx.strokeStyle=acc;ctx.lineWidth=3;ctx.stroke();
+    ctx.beginPath();ctx.arc(PX(hist.length-1),PY(mu),6,0,7);ctx.fillStyle=acc;ctx.fill();
+    cap.innerHTML='After <b>'+(hist.length-1)+'</b> update'+(hist.length===2?'':'s')+': mean μ = <b>'+fx(mu,2)+'</b>. '+(ghat===null?'The policy has not tried any action yet.':'The last estimate of the gradient was <b>'+fx(ghat,2)+'</b>. The exact gradient there was '+fx(-2*(hist[hist.length-2]-AT),2)+'.')+' Baseline: '+(base?'on':'off')+'.';
+  }
+  $('pg_step').onclick=()=>{update();draw();};$('pg_20').onclick=()=>{for(let i=0;i<20;i++)update();draw();};
+  $('pg_reset').onclick=()=>{reset();draw();};
+  $('pg_base').onclick=()=>{base=!base;$('pg_base').setAttribute('aria-pressed',String(base));$('pg_base').textContent='Baseline: '+(base?'on':'off');draw();};
+  $('pg_a').oninput=draw;$('pg_n').oninput=draw;
+  reset();onTheme(draw);draw();
+})();
+
+/* ---------- f5_robot ---------- */
+/* ---------- sim-to-real: two policies on an arm whose mass differs from the model ---------- */
+(function(){
+  const cv=$('sr_cv'),ctx=cv.getContext('2d'),cap=$('sr_cap');
+  const I0=0.246,G0=7.08,BF=0.05,TAU=11,Q0=-0.6,QT=0.3,DT=0.02,SUB=10,N=150;
+  const NOM=[6.7973,76.0504,-6.2479],DR=[7.5873,106.4452,-8.6391];let show={nom:true,dr:true};
+  function roll(th,k){let q=Q0,qd=0,tp=G0*Math.cos(Q0);const out=[q];
+    for(let i=0;i<N;i++){const tn=Math.max(-TAU,Math.min(TAU,th[0]+th[1]*(QT-q)+th[2]*qd));
+      for(let j=0;j<SUB;j++){const qdd=(tp-k*G0*Math.cos(q)-BF*qd)/(k*I0);qd+=qdd*DT/SUB;q+=qd*DT/SUB;}
+      tp=tn;out.push(q);}
+    return out;}
+  const fin=o=>{let s=0;for(let i=N-24;i<=N;i++)s+=o[i];return s/25-QT;};
+  function draw(){
+    const k=+$('sr_k').value;$('sr_kv').textContent=k.toFixed(2);
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line'),s=css('--s'),wire=css('--wire'),good=css('--good');
+    ctx.clearRect(0,0,900,470);const a=roll(NOM,k),b=roll(DR,k);
+    // left: the whole motion
+    let x0=70,w=380,y0=410,h=340;const X=i=>x0+i/N*w,Y=q=>y0-(q+0.7)/1.3*h;
+    L_(ctx,x0,y0,x0+w,y0,mut,2);L_(ctx,x0,y0,x0,y0-h,mut,2);
+    [-0.6,-0.3,0,0.3,0.6].forEach(v=>{L_(ctx,x0-5,Y(v),x0,Y(v),mut,2);T_(ctx,fx(v,1),x0-10,Y(v)+5,15,mut,'right');});
+    [0,1,2,3].forEach(t=>{T_(ctx,t+' s',X(t/DT),y0+24,15,mut,'center');});
+    T_(ctx,'joint angle q (rad)',x0+8,y0-h-14,16,fg,'left',true);
+    L_(ctx,x0,Y(QT),x0+w,Y(QT),good,2.5,[7,7]);T_(ctx,'target',x0+w,Y(QT)-8,15,good,'right',true);
+    const line=(o,c,PX,PY,i0)=>{ctx.beginPath();let first=true;o.forEach((q,i)=>{if(i<i0)return;first?ctx.moveTo(PX(i),PY(q)):ctx.lineTo(PX(i),PY(q));first=false;});ctx.strokeStyle=c;ctx.lineWidth=4;ctx.stroke();};
+    if(show.dr)line(b,wire,X,Y,0);if(show.nom)line(a,s,X,Y,0);
+    // right: the tracking error near the target, enlarged
+    const x1=540,w1=310,I0_=40,ER=0.06,X1=i=>x1+(i-I0_)/(N-I0_)*w1,Y1=q=>y0-h/2-Math.max(-ER,Math.min(ER,q-QT))/ER*(h/2);
+    L_(ctx,x1,y0,x1+w1,y0,mut,2);L_(ctx,x1,y0,x1,y0-h,mut,2);
+    [-0.06,-0.03,0,0.03,0.06].forEach(v=>{L_(ctx,x1-5,Y1(QT+v),x1,Y1(QT+v),mut,2);T_(ctx,fx(v,2),x1-10,Y1(QT+v)+5,15,mut,'right');});
+    [1,2,3].forEach(t=>{T_(ctx,t+' s',X1(t/DT),y0+24,15,mut,'center');});
+    T_(ctx,'error q − target (rad), enlarged',x1+8,y0-h-14,16,fg,'left',true);
+    L_(ctx,x1,Y1(QT),x1+w1,Y1(QT),good,2.5,[7,7]);
+    if(show.dr)line(b,wire,X1,Y1,I0_);if(show.nom)line(a,s,X1,Y1,I0_);
+    T_(ctx,'nominal policy',x0+w-6,y0-40,16,s,'right',true);T_(ctx,'randomized policy',x0+w-6,y0-16,16,wire,'right',true);
+    const say=o=>{let lo=9,hi=-9;for(let i=N-50;i<=N;i++){lo=Math.min(lo,o[i]-QT);hi=Math.max(hi,o[i]-QT);}return hi-lo<0.002?'the error rests at <b>'+fx((lo+hi)/2,3)+' rad</b> ('+fx((lo+hi)/2*DEG,1)+'°).':'the error <b>swings between '+fx(lo,3)+' and '+fx(hi,3)+' rad</b> ('+fx(lo*DEG,1)+'° and '+fx(hi*DEG,1)+'°) and does not come to rest.';};
+    cap.innerHTML='The real arm has <b>'+k.toFixed(2)+'</b> times the mass of the model. Nominal policy in the last second: '+say(a)+' Randomized policy: '+say(b);
+  }
+  $('sr_k').oninput=draw;
+  $('sr_nom').onclick=()=>{show.nom=!show.nom;$('sr_nom').setAttribute('aria-pressed',String(show.nom));draw();};
+  $('sr_dr').onclick=()=>{show.dr=!show.dr;$('sr_dr').setAttribute('aria-pressed',String(show.dr));draw();};
+  onTheme(draw);draw();
+})();
+
+/* ---------- f6_adv ---------- */
+
+/* ---------- links inside the page ---------- */
+document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;
+  const el=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(!el)return;
+  e.preventDefault();el.scrollIntoView({behavior:'auto',block:'start'});});
+
+</script>

@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>How does the hand get there? Trajectory planning and control</title>
+<meta name="claude:search" content="Chapter 4 of a course book on building a robot arm. It teaches trajectory planning (cubic and quintic polynomials, trapezoidal velocity profile, joint space and task space, via points) and feedback control (PD control, gravity compensation, computed torque control), with interactive figures and two builds on a real arm.">
+<style>
+  :root{
+    --bg:#ffffff;--fg:#17181a;--muted:#5f656c;--line:#e4e6e9;--panel:#f6f7f9;--panel2:#eef0f3;
+    --n:#e5484d;--s:#2f6fed;--good:#15a150;--bad:#e5484d;--wire:#c99a2e;--frame:#8a9099;--accent:#6b4df0;
+    color-scheme:light}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+    --bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
+    --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;
+    color-scheme:dark}}
+  :root[data-theme=dark]{--bg:#0f1115;--fg:#e9eaec;--muted:#9aa0a7;--line:#262a30;--panel:#171a1f;--panel2:#1e2228;
+    --n:#ff6b6f;--s:#5a9bff;--good:#3ad17d;--bad:#ff6b6f;--wire:#e8bf52;--frame:#767c84;--accent:#9b86ff;color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  main{max-width:760px;margin:0 auto;
+    padding:30px max(16px,env(safe-area-inset-left,0px)) 90px max(16px,env(safe-area-inset-right,0px))}
+  h1{font-size:30px;line-height:1.2;margin:0 0 .25em;letter-spacing:-.02em;text-wrap:balance}
+  h2{font-size:23px;margin:2.4em 0 .5em;letter-spacing:-.01em;text-wrap:balance}
+  h2 .num{color:var(--accent);font-variant-numeric:tabular-nums}
+  h3{font-size:18px;margin:1.8em 0 .4em}
+  p{margin:.7em 0}
+  .lead{font-size:18px;color:var(--muted);margin:.2em 0 0}
+  .byline{color:var(--muted);font-size:14px;margin:.4em 0 0}
+  b{font-weight:650}
+  .k{font-weight:650}
+  .kN{color:var(--n)}.kS{color:var(--s)}.kG{color:var(--good)}.kB{color:var(--bad)}.kW{color:var(--wire)}.kA{color:var(--accent)}
+  code{background:var(--panel2);border-radius:5px;padding:1px 5px;font:14px ui-monospace,Menlo,Consolas,monospace}
+  .fig{margin:22px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 12px 14px}
+  .fig canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:manipulation}
+  .cap{font-size:15px;min-height:2.6em;margin:12px 4px 2px;color:var(--fg)}
+  .ctl{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:12px 2px 2px}
+  button{font:inherit;font-weight:600;color:var(--fg);background:var(--panel2);
+    border:1px solid var(--line);border-radius:9px;padding:8px 14px;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+  .sl{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+  .sl input[type=range]{accent-color:var(--accent);max-width:170px}
+  .pushr{margin-left:auto}
+  .callout{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:10px;padding:2px 16px;margin:18px 0}
+  .honest{border-left-color:var(--muted)}
+  ul,ol{padding-left:22px}li{margin:.35em 0}
+  .toc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 18px;margin:22px 0}
+  .toc a{color:var(--fg);text-decoration:none}.toc a:hover{text-decoration:underline}
+  .toc ol{margin:.4em 0;padding-left:20px}
+  .small{font-size:14px;color:var(--muted)}
+  hr{border:none;border-top:1px solid var(--line);margin:2.4em 0}
+  .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--accent);background:var(--panel2);border-radius:6px;padding:2px 8px;vertical-align:middle}
+
+.eqn{font-family:Georgia,"Times New Roman",serif;font-size:1.3em;text-align:center;margin:.8em 0;letter-spacing:.02em}
+.eqn i{font-style:italic}
+
+
+table.cmp_tbl{width:100%;border-collapse:collapse;font-size:15px;margin:16px 0}
+table.cmp_tbl th,table.cmp_tbl td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+table.cmp_tbl th{color:var(--muted);font-weight:650}
+table.cmp_tbl td:first-child{font-weight:600;white-space:nowrap}
+td.cmp_good{color:var(--good)}td.cmp_bad{color:var(--bad)}
+@media(max-width:600px){table.cmp_tbl td:first-child{white-space:normal}}
+
+
+pre.code{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:14px;line-height:1.45}
+pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+
+
+  mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:.7em 0!important}
+  mjx-container{font-size:108%!important}
+  .part{margin:3.2em 0 0;padding:16px 18px;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;background:var(--panel)}
+  .part h2{margin:.1em 0 .3em;font-size:27px}
+  .part p{margin:.4em 0}
+  .fig svg{max-width:100%}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"]]},svg:{fontCache:"global"},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code","canvas"]}};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js" async></script>
+<main>
+  <h1>Chapter 4. How does the hand get there? Trajectory planning and control</h1>
+
+<style>
+.goal{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:6px 18px 10px;margin:14px 0}
+.goal p{margin:.55em 0}
+.goal ul{margin:.2em 0 .4em}
+.flowidx{margin:18px 0 8px;display:flex;flex-direction:column;align-items:stretch}
+.flowidx .fb{border:2px solid var(--line);background:var(--panel);border-radius:14px;padding:10px 16px}
+.flowidx .fb.plain{text-align:center}
+.flowidx .fb.prob{border-color:var(--accent)}
+.flowidx .fb.end{border-color:var(--good);text-align:center;font-weight:700;color:var(--good)}
+.flowidx .fb .tg{display:inline-block;font-size:.8em;font-weight:700;color:#fff;background:var(--s);border-radius:999px;padding:1px 10px;margin-right:8px;white-space:nowrap}
+.flowidx .fb .tt{font-weight:700}
+.flowidx .fb .tt a{color:inherit;text-decoration:none}
+.flowidx .fb .q{margin:.25em 0 .2em}
+.flowidx .fb ul{list-style:none;margin:.45em 0 0;padding:0;display:flex;flex-direction:column;gap:0;font-size:.93em}
+.flowidx .fb ul li{margin:0;padding:1px 0;line-height:1.45}
+.flowidx .fb ul a{text-decoration:none;color:var(--s)}
+.flowidx .fb ul a:hover,.flowidx .fb .tt a:hover{text-decoration:underline}
+.flowidx .ar{text-align:center;line-height:1;font-size:1.25em;padding:3px 0;color:var(--muted)}
+</style>
+<div class="goal" id="overview">
+<p><b>The robot so far.</b> In Chapter 1 we built a joint that holds an angle. Chapter 2 gave the formulas for the position of the hand, and for the joint angles of a desired position. Chapter 3 gave the formula for the torque that each joint needs.</p>
+<p><b>The problem.</b> The arm still cannot make a useful move. If we send it a new joint angle in one step, the joint jumps. The motor gives its largest torque, and the arm shakes. The path of the hand is not a path that we chose. There is also no planned path. So when something pushes the arm during the move, the arm has no path to return to.</p>
+<p><b>What we need.</b> We need two things. The first is a plan that says where every joint should be at every instant. This is <span class="k">trajectory planning</span>. The second is a rule that compares the plan with the measured motion and corrects the torque. This is <span class="k">feedback control</span>.</p>
+<p><b>At the end of this chapter you can:</b></p>
+<ul>
+  <li>plan a point-to-point trajectory with a cubic polynomial, a quintic polynomial and a trapezoidal velocity profile;</li>
+  <li>choose the duration of a move so that the velocity, the acceleration and the torque stay inside the limits of the motor;</li>
+  <li>decide between a joint-space trajectory and a task-space trajectory, and plan through a via point;</li>
+  <li>write the proportional-derivative control law, and choose its two gains for a desired response;</li>
+  <li>remove the steady-state error of a joint with gravity compensation, and explain computed torque control;</li>
+  <li>run a planned trajectory on the real arm and measure the tracking error.</li>
+</ul>
+</div>
+<p>The chapter goes through these sections in order. Each box is one section.</p>
+<div class="flowidx" role="navigation" aria-label="The flow of this chapter. Each box is one section and links to it.">
+<div class="fb plain prob"><span class="tt" style="color:var(--accent)">The problem</span><div class="q">the arm cannot yet move its hand along a path we choose, and stay on it</div></div>
+<div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 1</span><span class="tt"><a href="#sec1">The symbols of this chapter</a></span><div class="q">One plot, every symbol defined once.</div>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 2</span><span class="tt"><a href="#part0">How a living body does it</a></span><div class="q">A person reaches for a cup. What does the movement look like, and what keeps it on course?</div>
+<ul><li><a href="#body_reach">2.1 Reaching: how a person moves the hand to a target</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 3</span><span class="tt"><a href="#part1">Planning the motion: trajectories</a></span><div class="q">The hand should go from one position to another. Where should each joint be at every instant?</div>
+<ul><li><a href="#traj_path">3.1 Path and trajectory: where, and when</a></li><li><a href="#traj_cubic">3.2 The cubic polynomial: start at rest, end at rest</a></li><li><a href="#traj_quintic">3.3 The quintic polynomial: no jump in the acceleration</a></li><li><a href="#traj_trap">3.4 The trapezoidal velocity profile: use the limits of the motor</a></li><li><a href="#traj_limits">3.5 Choosing the duration: velocity, acceleration and torque limits</a></li><li><a href="#traj_space">3.6 Joint space or task space?</a></li><li><a href="#traj_via">3.7 Via points: a motion through more than two points</a></li><li><a href="#traj_build">3.8 Build 1: a planned move on the real arm</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 4</span><span class="tt"><a href="#part2">Following the plan: feedback control</a></span><div class="q">The plan says where each joint should be. Which torque makes the joint go there, and stay there?</div>
+<ul><li><a href="#ctrl_why">4.1 Why a plan alone is not enough: feedback</a></li><li><a href="#ctrl_pd">4.2 The proportional-derivative control law</a></li><li><a href="#ctrl_resp">4.3 Choosing the gains: natural frequency and damping ratio</a></li><li><a href="#ctrl_grav">4.4 Gravity: the steady-state error, and how to remove it</a></li><li><a href="#ctrl_ctc">4.5 Computed torque control: use the whole model</a></li><li><a href="#ctrl_build">4.6 Build 2: choose the gains, then remove the steady-state error</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb"><span class="tg">Section 5</span><span class="tt"><a href="#part3">Advanced topics</a></span><div class="q">The hand touches things, and obstacles stand in the way. What changes?</div>
+<ul><li><a href="#adv_imp">5.1 Impedance control: a spring at the hand</a></li><li><a href="#adv_opt">5.2 Trajectory optimisation: obstacles and limits inside the plan</a></li></ul>
+</div><div class="ar">↓</div>
+<div class="fb end">The hand moves along the path we chose, and stays on it</div>
+<div class="ar">↓</div><div class="fb plain"><span class="tt"><a href="#wrap_up">Homework and summary</a></span></div></div>
+<div class="part" id="sec1"><h2>Section 1. The symbols of this chapter</h2></div>
+<p>A move of the arm has a plan and a result. The picture shows both for one joint. This section defines every symbol once. The later sections use the symbols and do not define them again.</p>
+<div class="fig"><svg id="sym_pic" viewBox="0 0 960 450" role="img" aria-label="A plot of one joint angle against time. The reference angle q d of t rises smoothly from the start angle q zero at time zero to the final angle q f at time T and then stays there. The measured angle q of t follows a little later. The vertical distance between the two curves is the tracking error e." style="width:100%;height:auto;display:block">
+<line x1="120.0" y1="400.0" x2="780.0" y2="400.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="120.0" y1="400.0" x2="120.0" y2="80.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><text x="790.0" y="407.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="24" text-anchor="start" font-weight="bold" font-style="italic">t</text><text x="120.0" y="68.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="20" text-anchor="middle">joint angle</text><line x1="112.0" y1="360.0" x2="760.0" y2="360.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/><line x1="112.0" y1="140.0" x2="760.0" y2="140.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/><text x="104.0" y="368.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="24" text-anchor="end" font-weight="bold" font-style="italic">q₀</text><text x="104.0" y="148.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="24" text-anchor="end" font-weight="bold" font-style="italic">q<tspan baseline-shift="sub" font-size="70%">f</tspan></text><line x1="546.7" y1="408.0" x2="546.7" y2="140.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/><text x="546.7" y="432.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="24" text-anchor="middle" font-weight="bold" font-style="italic">T</text><text x="120.0" y="432.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle">0</text><polyline points="120.0,360.0 122.1,360.0 124.3,360.0 126.4,360.0 128.6,360.0 130.7,360.0 132.8,359.9 135.0,359.9 137.1,359.9 139.3,359.8 141.4,359.7 143.5,359.7 145.7,359.6 147.8,359.4 150.0,359.3 152.1,359.2 154.2,359.0 156.4,358.8 158.5,358.6 160.7,358.4 162.8,358.1 164.9,357.8 167.1,357.5 169.2,357.2 171.4,356.8 173.5,356.4 175.7,356.0 177.8,355.6 179.9,355.1 182.1,354.6 184.2,354.1 186.4,353.5 188.5,352.9 190.6,352.3 192.8,351.7 194.9,351.0 197.1,350.3 199.2,349.6 201.3,348.8 203.5,348.0 205.6,347.1 207.8,346.3 209.9,345.4 212.0,344.4 214.2,343.5 216.3,342.5 218.5,341.5 220.6,340.4 222.7,339.3 224.9,338.2 227.0,337.0 229.2,335.8 231.3,334.6 233.4,333.4 235.6,332.1 237.7,330.8 239.9,329.5 242.0,328.1 244.1,326.7 246.3,325.3 248.4,323.8 250.6,322.4 252.7,320.8 254.8,319.3 257.0,317.7 259.1,316.2 261.3,314.6 263.4,312.9 265.6,311.3 267.7,309.6 269.8,307.9 272.0,306.1 274.1,304.4 276.3,302.6 278.4,300.8 280.5,299.0 282.7,297.2 284.8,295.3 287.0,293.4 289.1,291.6 291.2,289.7 293.4,287.7 295.5,285.8 297.7,283.9 299.8,281.9 301.9,279.9 304.1,277.9 306.2,275.9 308.4,273.9 310.5,271.9 312.6,269.9 314.8,267.8 316.9,265.8 319.1,263.8 321.2,261.7 323.3,259.6 325.5,257.6 327.6,255.5 329.8,253.4 331.9,251.4 334.0,249.3 336.2,247.2 338.3,245.2 340.5,243.1 342.6,241.0 344.7,239.0 346.9,236.9 349.0,234.9 351.2,232.8 353.3,230.8 355.5,228.8 357.6,226.7 359.7,224.7 361.9,222.7 364.0,220.7 366.2,218.8 368.3,216.8 370.4,214.8 372.6,212.9 374.7,211.0 376.9,209.1 379.0,207.2 381.1,205.3 383.3,203.4 385.4,201.6 387.6,199.8 389.7,198.0 391.8,196.2 394.0,194.4 396.1,192.7 398.3,191.0 400.4,189.3 402.5,187.6 404.7,186.0 406.8,184.4 409.0,182.8 411.1,181.2 413.2,179.7 415.4,178.1 417.5,176.7 419.7,175.2 421.8,173.8 423.9,172.4 426.1,171.0 428.2,169.6 430.4,168.3 432.5,167.0 434.6,165.8 436.8,164.6 438.9,163.4 441.1,162.2 443.2,161.1 445.4,160.0 447.5,158.9 449.6,157.9 451.8,156.8 453.9,155.9 456.1,154.9 458.2,154.0 460.3,153.1 462.5,152.3 464.6,151.5 466.8,150.7 468.9,149.9 471.0,149.2 473.2,148.5 475.3,147.9 477.5,147.3 479.6,146.7 481.7,146.1 483.9,145.6 486.0,145.0 488.2,144.6 490.3,144.1 492.4,143.7 494.6,143.3 496.7,142.9 498.9,142.6 501.0,142.3 503.1,142.0 505.3,141.7 507.4,141.5 509.6,141.3 511.7,141.1 513.8,140.9 516.0,140.7 518.1,140.6 520.3,140.5 522.4,140.4 524.5,140.3 526.7,140.2 528.8,140.2 531.0,140.1 533.1,140.1 535.3,140.0 537.4,140.0 539.5,140.0 541.7,140.0 543.8,140.0 546.0,140.0 548.1,140.0 550.2,140.0 552.4,140.0 554.5,140.0 556.7,140.0 558.8,140.0 560.9,140.0 563.1,140.0 565.2,140.0 567.4,140.0 569.5,140.0 571.6,140.0 573.8,140.0 575.9,140.0 578.1,140.0 580.2,140.0 582.3,140.0 584.5,140.0 586.6,140.0 588.8,140.0 590.9,140.0 593.0,140.0 595.2,140.0 597.3,140.0 599.5,140.0 601.6,140.0 603.7,140.0 605.9,140.0 608.0,140.0 610.2,140.0 612.3,140.0 614.4,140.0 616.6,140.0 618.7,140.0 620.9,140.0 623.0,140.0 625.2,140.0 627.3,140.0 629.4,140.0 631.6,140.0 633.7,140.0 635.9,140.0 638.0,140.0 640.1,140.0 642.3,140.0 644.4,140.0 646.6,140.0 648.7,140.0 650.8,140.0 653.0,140.0 655.1,140.0 657.3,140.0 659.4,140.0 661.5,140.0 663.7,140.0 665.8,140.0 668.0,140.0 670.1,140.0 672.2,140.0 674.4,140.0 676.5,140.0 678.7,140.0 680.8,140.0 682.9,140.0 685.1,140.0 687.2,140.0 689.4,140.0 691.5,140.0 693.6,140.0 695.8,140.0 697.9,140.0 700.1,140.0 702.2,140.0 704.3,140.0 706.5,140.0 708.6,140.0 710.8,140.0 712.9,140.0 715.1,140.0 717.2,140.0 719.3,140.0 721.5,140.0 723.6,140.0 725.8,140.0 727.9,140.0 730.0,140.0 732.2,140.0 734.3,140.0 736.5,140.0 738.6,140.0 740.7,140.0 742.9,140.0 745.0,140.0 747.2,140.0 749.3,140.0 751.4,140.0 753.6,140.0 755.7,140.0 757.9,140.0 760.0,140.0" fill="none" stroke="var(--s)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="120.0,360.0 122.1,360.0 124.3,360.0 126.4,360.0 128.6,360.0 130.7,360.0 132.8,360.0 135.0,360.0 137.1,360.0 139.3,360.0 141.4,360.0 143.5,360.0 145.7,360.0 147.8,360.0 150.0,360.0 152.1,360.0 154.2,360.0 156.4,360.0 158.5,360.0 160.7,359.9 162.8,359.9 164.9,359.9 167.1,359.9 169.2,359.9 171.4,359.9 173.5,359.8 175.7,359.8 177.8,359.7 179.9,359.7 182.1,359.7 184.2,359.6 186.4,359.5 188.5,359.5 190.6,359.4 192.8,359.3 194.9,359.2 197.1,359.1 199.2,359.0 201.3,358.9 203.5,358.7 205.6,358.6 207.8,358.4 209.9,358.3 212.0,358.1 214.2,357.9 216.3,357.7 218.5,357.4 220.6,357.2 222.7,356.9 224.9,356.7 227.0,356.4 229.2,356.1 231.3,355.7 233.4,355.4 235.6,355.0 237.7,354.6 239.9,354.2 242.0,353.8 244.1,353.3 246.3,352.9 248.4,352.4 250.6,351.9 252.7,351.3 254.8,350.8 257.0,350.2 259.1,349.6 261.3,348.9 263.4,348.3 265.6,347.6 267.7,346.8 269.8,346.1 272.0,345.3 274.1,344.5 276.3,343.7 278.4,342.9 280.5,342.0 282.7,341.1 284.8,340.1 287.0,339.2 289.1,338.2 291.2,337.2 293.4,336.1 295.5,335.0 297.7,333.9 299.8,332.8 301.9,331.6 304.1,330.4 306.2,329.2 308.4,328.0 310.5,326.7 312.6,325.4 314.8,324.0 316.9,322.7 319.1,321.3 321.2,319.9 323.3,318.4 325.5,317.0 327.6,315.5 329.8,313.9 331.9,312.4 334.0,310.8 336.2,309.2 338.3,307.6 340.5,306.0 342.6,304.3 344.7,302.6 346.9,300.9 349.0,299.1 351.2,297.4 353.3,295.6 355.5,293.8 357.6,292.0 359.7,290.1 361.9,288.3 364.0,286.4 366.2,284.5 368.3,282.6 370.4,280.7 372.6,278.7 374.7,276.8 376.9,274.8 379.0,272.8 381.1,270.8 383.3,268.8 385.4,266.8 387.6,264.8 389.7,262.7 391.8,260.7 394.0,258.6 396.1,256.6 398.3,254.5 400.4,252.4 402.5,250.3 404.7,248.3 406.8,246.2 409.0,244.1 411.1,242.0 413.2,239.9 415.4,237.8 417.5,235.8 419.7,233.7 421.8,231.6 423.9,229.5 426.1,227.5 428.2,225.4 430.4,223.3 432.5,221.3 434.6,219.3 436.8,217.2 438.9,215.2 441.1,213.2 443.2,211.2 445.4,209.2 447.5,207.3 449.6,205.3 451.8,203.4 453.9,201.4 456.1,199.5 458.2,197.6 460.3,195.8 462.5,193.9 464.6,192.1 466.8,190.3 468.9,188.5 471.0,186.7 473.2,185.0 475.3,183.2 477.5,181.5 479.6,179.9 481.7,178.2 483.9,176.6 486.0,175.0 488.2,173.4 490.3,171.9 492.4,170.3 494.6,168.8 496.7,167.4 498.9,165.9 501.0,164.5 503.1,163.2 505.3,161.8 507.4,160.5 509.6,159.2 511.7,157.9 513.8,156.7 516.0,155.5 518.1,154.4 520.3,153.2 522.4,152.1 524.5,151.1 526.7,150.0 528.8,149.0 531.0,148.1 533.1,147.1 535.3,146.2 537.4,145.3 539.5,144.5 541.7,143.7 543.8,142.9 546.0,142.1 548.1,141.4 550.2,140.7 552.4,140.1 554.5,139.4 556.7,138.8 558.8,138.3 560.9,137.7 563.1,137.2 565.2,136.7 567.4,136.2 569.5,135.8 571.6,135.4 573.8,135.0 575.9,134.7 578.1,134.3 580.2,134.0 582.3,133.7 584.5,133.5 586.6,133.2 588.8,133.0 590.9,132.8 593.0,132.6 595.2,132.5 597.3,132.3 599.5,132.2 601.6,132.1 603.7,132.0 605.9,131.9 608.0,131.8 610.2,131.8 612.3,131.8 614.4,131.8 616.6,131.8 618.7,131.8 620.9,131.8 623.0,131.8 625.2,131.9 627.3,131.9 629.4,132.0 631.6,132.1 633.7,132.1 635.9,132.2 638.0,132.3 640.1,132.4 642.3,132.5 644.4,132.7 646.6,132.8 648.7,132.9 650.8,133.0 653.0,133.2 655.1,133.3 657.3,133.5 659.4,133.6 661.5,133.8 663.7,133.9 665.8,134.1 668.0,134.2 670.1,134.4 672.2,134.6 674.4,134.7 676.5,134.9 678.7,135.1 680.8,135.2 682.9,135.4 685.1,135.5 687.2,135.7 689.4,135.9 691.5,136.0 693.6,136.2 695.8,136.3 697.9,136.5 700.1,136.7 702.2,136.8 704.3,137.0 706.5,137.1 708.6,137.3 710.8,137.4 712.9,137.5 715.1,137.7 717.2,137.8 719.3,137.9 721.5,138.1 723.6,138.2 725.8,138.3 727.9,138.4 730.0,138.6 732.2,138.7 734.3,138.8 736.5,138.9 738.6,139.0 740.7,139.1 742.9,139.2 745.0,139.3 747.2,139.4 749.3,139.5 751.4,139.6 753.6,139.6 755.7,139.7 757.9,139.8 760.0,139.9" fill="none" stroke="var(--wire)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="2 9"/><line x1="353.3" y1="234.8" x2="353.3" y2="291.6" stroke="var(--bad)" stroke-width="4" stroke-linecap="round"/><text x="365.3" y="271.2" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="26" text-anchor="start" font-weight="bold" font-style="italic">e</text><text x="306.5" y="223.6" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="24" text-anchor="end" font-weight="bold" font-style="italic">q<tspan baseline-shift="sub" font-size="70%">d</tspan>(t)</text><text x="494.9" y="223.6" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="24" text-anchor="start" font-weight="bold" font-style="italic">q(t)</text><text x="790.0" y="130.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="20" text-anchor="start" font-weight="bold">reference</text><text x="790.0" y="156.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">the desired</text><text x="790.0" y="178.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">angle</text><text x="790.0" y="228.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="20" text-anchor="start" font-weight="bold">measured</text><text x="790.0" y="254.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">the angle the</text><text x="790.0" y="276.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">sensor reports</text><text x="790.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="20" text-anchor="start" font-weight="bold">tracking error</text><text x="790.0" y="352.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">e = q<tspan baseline-shift="sub" font-size="70%">d</tspan> − q</text>
+</svg><div class="cap">One joint during a move. The plan is the reference. The sensor gives the measured angle. The tracking error is the reference minus the measured angle, \(e = q_d - q\).</div></div>
+<p><b>The plan.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(t\), \(T\)</td><td>The time since the start of the move, and the duration of the whole move.</td><td>s</td></tr>
+  <tr><td>\(q_0\), \(q_f\)</td><td>The joint angle at the start and at the end of the move. The letter f stands for "final".</td><td>rad in formulas, degrees in the text</td></tr>
+  <tr><td>\(\Delta q\)</td><td>The angle the joint travels, \(\Delta q = q_f - q_0\).</td><td>rad</td></tr>
+  <tr><td>\(q_d(t)\)</td><td>The <span class="k">reference</span>: the joint angle that the plan gives for the time \(t\). The letter d stands for "desired". A single value of the reference is also called a <span class="k">setpoint</span>.</td><td>rad</td></tr>
+  <tr><td>\(\dot{q}_d\), \(\ddot{q}_d\)</td><td>The joint velocity and the joint acceleration of the reference. One dot is the derivative with respect to time: the change of the angle per second. Two dots are the second derivative: the change of the velocity per second. Chapter 2 and Chapter 3 wrote the joint velocity as \(\dot{q}\) in the same way.</td><td>rad/s, rad/s²</td></tr>
+  <tr><td>\(a_0, a_1, \dots, a_5\)</td><td>The coefficients of a polynomial trajectory.</td><td>rad, rad/s, …</td></tr>
+  <tr><td>\(\dot{q}_{\max}\), \(\ddot{q}_{\max}\)</td><td>The largest joint velocity and the largest joint acceleration that a move may use.</td><td>rad/s, rad/s²</td></tr>
+</table></div>
+<p><b>The result, and the control law.</b></p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>symbol</th><th>meaning</th><th>unit</th></tr>
+  <tr><td>\(q\), \(\dot{q}\)</td><td>The measured joint angle and the measured joint velocity. The encoder of the joint gives them.</td><td>rad, rad/s</td></tr>
+  <tr><td>\(e\)</td><td>The <span class="k">tracking error</span>, \(e = q_d - q\). It is positive when the joint is behind the plan.</td><td>rad</td></tr>
+  <tr><td>\(\tau\)</td><td>The torque of the motor, as in Chapter 3.</td><td>N·m</td></tr>
+  <tr><td>\(k_p\)</td><td>The <span class="k">proportional gain</span>. The controller gives a torque of \(k_p\) times the tracking error \(e\). It is the stiffness of the spring mode of Chapter 1.</td><td>N·m/rad</td></tr>
+  <tr><td>\(k_d\)</td><td>The <span class="k">derivative gain</span>. The controller gives a torque of \(k_d\) times \(\dot{e}\), the rate of change of the tracking error. It is the damping of the spring mode of Chapter 1.</td><td>N·m per rad/s</td></tr>
+  <tr><td>\(\tau_{\text{ff}}\)</td><td>The <span class="k">feedforward torque</span>. It is a torque that we compute from the plan and add to the command.</td><td>N·m</td></tr>
+  <tr><td>\(I\)</td><td>The moment of inertia of the link about the axis of its joint.</td><td>kg·m²</td></tr>
+  <tr><td>\(G(q)\)</td><td>The gravity torque of Chapter 3. It is the torque that the weight of the link makes about the joint axis at the angle \(q\). The motor must give a torque of the same size to hold the link.</td><td>N·m</td></tr>
+  <tr><td>\(\omega_n\), \(\zeta\)</td><td>The natural frequency and the damping ratio of the controlled joint. Section 4.3 defines both from \(k_p\), \(k_d\) and \(I\). \(\omega\) is the Greek letter omega, and \(\zeta\) is the Greek letter zeta.</td><td>rad/s, no unit</td></tr>
+</table></div>
+<p><b>Which arm?</b> The trajectory sections use the two-joint arm of Chapter 2, with the angles \(q_1\), \(q_2\) and the lengths \(l_1 = 0.32\,\text{m}\), \(l_2 = 0.43\,\text{m}\). The control sections need a mass. So they use one link of the course arm: the forearm with the gripper, rotating about the elbow. Chapter 3 gave its numbers. Its mass is \(m = 2.81\,\text{kg}\). Its centre of mass is \(l_c = 0.257\,\text{m}\) from the elbow. Its moment of inertia about its centre of mass is \(0.060\,\text{kg·m}^2\). The elbow motor has a rated torque of 11 N·m and a peak torque of 36 N·m.</p>
+
+<div class="part" id="part0"><h2>Section 2. How a living body does it</h2><p>Your own arm solves the problem of this chapter every time you reach for something. So we look at it first.</p></div>
+
+<h2 id="body_reach"><span class="num">2.1</span> Reaching: how a person moves the hand to a target</h2>
+<p><b>The goal.</b> We want the hand of the robot to move from one position to another without shaking, and to arrive on the target. A human arm does this many times every hour. So we first look at what a human reaching movement looks like, and at what keeps it on course.</p>
+<p><b>The idea.</b> Two things stand out. The hand moves smoothly: it starts slowly, is fastest in the middle, and stops slowly. And the body corrects the movement while it is under way, using its senses.</p>
+
+<div class="fig"><svg id="fig_reach" viewBox="0 0 960 400" role="img" aria-label="Left: the hand moves on a straight line from the start to the target. Dots at equal time steps lie close together near the start and near the target, and far apart in the middle. Right: the speed of the hand against time is a curve with one peak in the middle, shaped like a bell." style="width:100%;height:auto;display:block">
+<text x="230.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">the path of the hand</text><line x1="80.0" y1="300.0" x2="380.0" y2="90.0" stroke="var(--line)" stroke-width="3" stroke-linecap="round"/><circle cx="80.0" cy="300.0" r="6" fill="var(--s)"/><circle cx="80.3" cy="299.8" r="6" fill="var(--s)"/><circle cx="82.6" cy="298.2" r="6" fill="var(--s)"/><circle cx="88.0" cy="294.4" r="6" fill="var(--s)"/><circle cx="97.4" cy="287.8" r="6" fill="var(--s)"/><circle cx="111.1" cy="278.3" r="6" fill="var(--s)"/><circle cx="128.9" cy="265.8" r="6" fill="var(--s)"/><circle cx="150.6" cy="250.6" r="6" fill="var(--s)"/><circle cx="175.2" cy="233.3" r="6" fill="var(--s)"/><circle cx="202.1" cy="214.6" r="6" fill="var(--s)"/><circle cx="230.0" cy="195.0" r="6" fill="var(--s)"/><circle cx="257.9" cy="175.4" r="6" fill="var(--s)"/><circle cx="284.8" cy="156.7" r="6" fill="var(--s)"/><circle cx="309.4" cy="139.4" r="6" fill="var(--s)"/><circle cx="331.1" cy="124.2" r="6" fill="var(--s)"/><circle cx="348.9" cy="111.7" r="6" fill="var(--s)"/><circle cx="362.6" cy="102.2" r="6" fill="var(--s)"/><circle cx="372.0" cy="95.6" r="6" fill="var(--s)"/><circle cx="377.4" cy="91.8" r="6" fill="var(--s)"/><circle cx="379.7" cy="90.2" r="6" fill="var(--s)"/><circle cx="380.0" cy="90.0" r="6" fill="var(--s)"/><circle cx="80.0" cy="300.0" r="15" fill="none" stroke="var(--muted)" stroke-width="3"/><circle cx="380.0" cy="90.0" r="15" fill="none" stroke="var(--good)" stroke-width="3"/><text x="80.0" y="344.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="20" text-anchor="middle">start</text><text x="380.0" y="64.0" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="20" text-anchor="middle">target</text><text x="230.0" y="372.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">one dot every twentieth of the duration</text><text x="710.0" y="40.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">the speed of the hand</text><line x1="520.0" y1="320.0" x2="914.0" y2="320.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="520.0" y1="320.0" x2="520.0" y2="78.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><polyline points="520.0,320.0 523.2,319.7 526.4,319.0 529.6,317.8 532.8,316.1 536.0,314.0 539.2,311.6 542.4,308.7 545.5,305.5 548.7,302.0 551.9,298.2 555.1,294.1 558.3,289.7 561.5,285.2 564.7,280.3 567.9,275.3 571.1,270.2 574.3,264.8 577.5,259.3 580.7,253.8 583.9,248.1 587.1,242.3 590.3,236.4 593.4,230.5 596.6,224.6 599.8,218.7 603.0,212.7 606.2,206.8 609.4,200.9 612.6,195.0 615.8,189.2 619.0,183.4 622.2,177.8 625.4,172.2 628.6,166.7 631.8,161.4 635.0,156.2 638.2,151.1 641.3,146.1 644.5,141.4 647.7,136.8 650.9,132.3 654.1,128.1 657.3,124.0 660.5,120.2 663.7,116.5 666.9,113.1 670.1,109.9 673.3,106.9 676.5,104.1 679.7,101.6 682.9,99.3 686.1,97.3 689.2,95.5 692.4,93.9 695.6,92.6 698.8,91.6 702.0,90.8 705.2,90.3 708.4,90.0 711.6,90.0 714.8,90.3 718.0,90.8 721.2,91.6 724.4,92.6 727.6,93.9 730.8,95.5 733.9,97.3 737.1,99.3 740.3,101.6 743.5,104.1 746.7,106.9 749.9,109.9 753.1,113.1 756.3,116.5 759.5,120.2 762.7,124.0 765.9,128.1 769.1,132.3 772.3,136.8 775.5,141.4 778.7,146.1 781.8,151.1 785.0,156.2 788.2,161.4 791.4,166.7 794.6,172.2 797.8,177.8 801.0,183.4 804.2,189.2 807.4,195.0 810.6,200.9 813.8,206.8 817.0,212.7 820.2,218.7 823.4,224.6 826.6,230.5 829.7,236.4 832.9,242.3 836.1,248.1 839.3,253.8 842.5,259.3 845.7,264.8 848.9,270.2 852.1,275.3 855.3,280.3 858.5,285.2 861.7,289.7 864.9,294.1 868.1,298.2 871.3,302.0 874.5,305.5 877.6,308.7 880.8,311.6 884.0,314.0 887.2,316.1 890.4,317.8 893.6,319.0 896.8,319.7 900.0,320.0" fill="none" stroke="var(--s)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><line x1="710.0" y1="320.0" x2="710.0" y2="90.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 7"/><text x="520.0" y="348.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">start</text><text x="900.0" y="348.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">end</text><text x="710.0" y="348.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">half-way</text><text x="722.0" y="88.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="18" text-anchor="start">largest speed</text><text x="922.0" y="326.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">time</text>
+</svg><div class="cap">A reaching movement of a human hand. The curves are drawn from the minimum-jerk model of Flash and Hogan.</div></div>
+
+<h3>The hand moves on a straight path with a bell-shaped speed</h3>
+<p>Morasso recorded people who pointed the hand at visual targets. The targets came in random order. The arm used two joints, the shoulder and the elbow. He recorded the path of the hand and the angles of the two joints. The path of the hand was close to a straight line. The speed of the hand had a single peak in each movement. The curve of the speed against time looks like a bell, so it is called a <span class="k">bell-shaped velocity profile</span>. This shape was the same from one movement to the next. The curves of the joint angles were not. They changed markedly between movements.</p>
+<p>The regular shape is found in the motion of the hand, not in the joint angles. So the plan of a reaching movement is made for the position of the hand.</p>
+
+<h3>The smoothest movement: the minimum-jerk model</h3>
+<p>Why this shape? Flash and Hogan proposed an answer and tested it against recorded movements. The rate of change of the acceleration is called the <span class="k">jerk</span>. A movement with a large jerk has sudden changes of force. Their model says that the hand makes the movement with the smallest total jerk. In exact words: the squared jerk, added up over the whole movement, is as small as possible.</p>
+<p>For a movement that starts at rest and ends at rest, this rule gives one definite curve. It is a polynomial of degree five in time. Its path is straight, and its speed is the bell-shaped curve in the picture above. The recorded movements were close to it.</p>
+<p>We will meet the same polynomial again in Section 3. There we derive it from the conditions at the start and at the end of a move, and we use it as the reference of the robot.</p>
+
+<h3>The body corrects the movement on the way</h3>
+<p>A plan alone does not bring the hand to the target. The load in the hand may be heavier than expected. The target may move. So the body measures the movement and corrects it. This is feedback, and it takes time, because signals travel along nerves.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>correction</th><th>what starts it</th><th>delay</th></tr>
+  <tr><td>short-latency stretch reflex</td><td>a muscle is stretched suddenly; the signal goes to the spinal cord and back</td><td>20 to 45 ms</td></tr>
+  <tr><td>long-latency stretch reflex</td><td>the same stretch; the signal also passes through the brain</td><td>50 to 100 ms</td></tr>
+  <tr><td>correction by vision</td><td>the target jumps to a new position during the reach</td><td>about 125 ms</td></tr>
+  <tr><td>voluntary reaction</td><td>the person decides to respond</td><td>more than 100 ms</td></tr>
+</table></div>
+<p>The fastest correction is also the simplest one. The stretch reflex makes a muscle pull back when it is stretched. So it resists a disturbance at the joint. The slower corrections use more information, such as where the target is now.</p>
+
+<div class="callout">
+<p><b>What the robot takes from this.</b></p>
+<ul>
+  <li>Plan a smooth reference that starts at rest and ends at rest. Section 3 does this.</li>
+  <li>Add fast feedback at each joint: a torque in proportion to the error. Section 4 does this.</li>
+</ul>
+</div>
+
+<p class="small"><b>Sources.</b> P. Morasso, "Spatial control of arm movements", Experimental Brain Research 42, 223–227 (1981). T. Flash and N. Hogan, "The coordination of arm movements: an experimentally confirmed mathematical model", Journal of Neuroscience 5(7), 1688–1703 (1985). I. L. Kurtzer, "Long-latency reflexes account for limb biomechanics through several supraspinal pathways", Frontiers in Integrative Neuroscience 8:99 (2015), for the delays of the reflexes and of the voluntary reaction; the delay of the correction by vision is the value it reports from Gritsenko, Yakovenko and Kalaska (2009).</p>
+
+<div class="part" id="part1"><h2>Section 3. Planning the motion: trajectories</h2><p>The arm must know, at every instant, where each joint should be. This section builds that plan. It starts with one joint that moves between two angles, and ends with the hand moving through several positions.</p></div>
+
+<h2 id="traj_path"><span class="num">3.1</span> Path and trajectory: where, and when</h2>
+<p><b>The problem.</b> We know the start of a move and its end. The motor needs more than that. At every instant it needs one setpoint: the angle the joint should have now. So we must say what happens between the start and the end, and when.</p>
+<p><b>The idea.</b> We split the question in two. A <span class="k">path</span> is the set of positions that the motion passes through. It has no time in it. A <span class="k">trajectory</span> is a path together with a time for every point on it. The trajectory is what we send to the motors.</p>
+
+<div class="fig"><svg id="fig_pathtraj" viewBox="0 0 940 446" role="img" aria-label="Two rows show the same curved path from a start point to an end point. In the first row, dots at equal time steps are evenly spaced. In the second row the dots are close together near the two ends and far apart in the middle." style="width:100%;height:auto;display:block">
+<polyline points="90.0,160.0 97.7,155.9 105.4,151.8 113.0,147.7 120.7,143.6 128.4,139.6 136.1,135.6 143.7,131.7 151.4,127.8 159.1,124.1 166.8,120.4 174.4,116.8 182.1,113.3 189.8,109.9 197.5,106.6 205.2,103.5 212.8,100.5 220.5,97.6 228.2,94.9 235.9,92.3 243.5,89.8 251.2,87.6 258.9,85.5 266.6,83.5 274.2,81.7 281.9,80.1 289.6,78.7 297.3,77.4 304.9,76.3 312.6,75.4 320.3,74.6 328.0,74.0 335.7,73.6 343.3,73.4 351.0,73.3 358.7,73.4 366.4,73.7 374.0,74.1 381.7,74.6 389.4,75.3 397.1,76.1 404.7,77.1 412.4,78.2 420.1,79.5 427.8,80.8 435.5,82.3 443.1,83.8 450.8,85.5 458.5,87.2 466.2,89.1 473.8,91.0 481.5,92.9 489.2,95.0 496.9,97.0 504.5,99.2 512.2,101.3 519.9,103.5 527.6,105.7 535.3,107.9 542.9,110.2 550.6,112.4 558.3,114.6 566.0,116.8 573.6,119.0 581.3,121.2 589.0,123.3 596.7,125.4 604.3,127.4 612.0,129.4 619.7,131.3 627.4,133.2 635.1,135.0 642.7,136.8 650.4,138.5 658.1,140.1 665.8,141.7 673.4,143.1 681.1,144.5 688.8,145.9 696.5,147.1 704.1,148.3 711.8,149.4 719.5,150.5 727.2,151.5 734.8,152.4 742.5,153.2 750.2,154.0 757.9,154.7 765.6,155.3 773.2,155.9 780.9,156.5 788.6,157.0 796.3,157.5 803.9,157.9 811.6,158.3 819.3,158.7 827.0,159.0 834.6,159.4 842.3,159.7 850.0,160.0" fill="none" stroke="var(--line)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="90.0" cy="160.0" r="7" fill="var(--s)"/><circle cx="137.5" cy="134.9" r="7" fill="var(--s)"/><circle cx="185.0" cy="112.0" r="7" fill="var(--s)"/><circle cx="232.5" cy="93.4" r="7" fill="var(--s)"/><circle cx="280.0" cy="80.5" r="7" fill="var(--s)"/><circle cx="327.5" cy="74.1" r="7" fill="var(--s)"/><circle cx="375.0" cy="74.1" r="7" fill="var(--s)"/><circle cx="422.5" cy="79.9" r="7" fill="var(--s)"/><circle cx="470.0" cy="90.0" r="7" fill="var(--s)"/><circle cx="517.5" cy="102.8" r="7" fill="var(--s)"/><circle cx="565.0" cy="116.5" r="7" fill="var(--s)"/><circle cx="612.5" cy="129.5" r="7" fill="var(--s)"/><circle cx="660.0" cy="140.5" r="7" fill="var(--s)"/><circle cx="707.5" cy="148.8" r="7" fill="var(--s)"/><circle cx="755.0" cy="154.4" r="7" fill="var(--s)"/><circle cx="802.5" cy="157.8" r="7" fill="var(--s)"/><circle cx="850.0" cy="160.0" r="7" fill="var(--s)"/><text x="90.0" y="38.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="start" font-weight="bold">Trajectory A: constant speed</text><text x="90.0" y="196.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">start</text><text x="850.0" y="196.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">end</text><polyline points="90.0,350.0 97.7,345.9 105.4,341.8 113.0,337.7 120.7,333.6 128.4,329.6 136.1,325.6 143.7,321.7 151.4,317.8 159.1,314.1 166.8,310.4 174.4,306.8 182.1,303.3 189.8,299.9 197.5,296.6 205.2,293.5 212.8,290.5 220.5,287.6 228.2,284.9 235.9,282.3 243.5,279.8 251.2,277.6 258.9,275.5 266.6,273.5 274.2,271.7 281.9,270.1 289.6,268.7 297.3,267.4 304.9,266.3 312.6,265.4 320.3,264.6 328.0,264.0 335.7,263.6 343.3,263.4 351.0,263.3 358.7,263.4 366.4,263.7 374.0,264.1 381.7,264.6 389.4,265.3 397.1,266.1 404.7,267.1 412.4,268.2 420.1,269.5 427.8,270.8 435.5,272.3 443.1,273.8 450.8,275.5 458.5,277.2 466.2,279.1 473.8,281.0 481.5,282.9 489.2,285.0 496.9,287.0 504.5,289.2 512.2,291.3 519.9,293.5 527.6,295.7 535.3,297.9 542.9,300.2 550.6,302.4 558.3,304.6 566.0,306.8 573.6,309.0 581.3,311.2 589.0,313.3 596.7,315.4 604.3,317.4 612.0,319.4 619.7,321.3 627.4,323.2 635.1,325.0 642.7,326.8 650.4,328.5 658.1,330.1 665.8,331.7 673.4,333.1 681.1,334.5 688.8,335.9 696.5,337.1 704.1,338.3 711.8,339.4 719.5,340.5 727.2,341.5 734.8,342.4 742.5,343.2 750.2,344.0 757.9,344.7 765.6,345.3 773.2,345.9 780.9,346.5 788.6,347.0 796.3,347.5 803.9,347.9 811.6,348.3 819.3,348.7 827.0,349.0 834.6,349.4 842.3,349.7 850.0,350.0" fill="none" stroke="var(--line)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="90.0" cy="350.0" r="7" fill="var(--s)"/><circle cx="91.7" cy="349.1" r="7" fill="var(--s)"/><circle cx="102.2" cy="343.5" r="7" fill="var(--s)"/><circle cx="127.1" cy="330.3" r="7" fill="var(--s)"/><circle cx="168.7" cy="309.5" r="7" fill="var(--s)"/><circle cx="226.8" cy="285.3" r="7" fill="var(--s)"/><circle cx="299.2" cy="267.1" r="7" fill="var(--s)"/><circle cx="381.9" cy="264.6" r="7" fill="var(--s)"/><circle cx="470.0" cy="280.0" r="7" fill="var(--s)"/><circle cx="558.1" cy="304.6" r="7" fill="var(--s)"/><circle cx="640.8" cy="326.4" r="7" fill="var(--s)"/><circle cx="713.2" cy="339.6" r="7" fill="var(--s)"/><circle cx="771.3" cy="345.8" r="7" fill="var(--s)"/><circle cx="812.9" cy="348.4" r="7" fill="var(--s)"/><circle cx="837.8" cy="349.5" r="7" fill="var(--s)"/><circle cx="848.3" cy="349.9" r="7" fill="var(--s)"/><circle cx="850.0" cy="350.0" r="7" fill="var(--s)"/><text x="90.0" y="228.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="start" font-weight="bold">Trajectory B: slow, fast, slow</text><text x="90.0" y="386.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">start</text><text x="850.0" y="386.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">end</text><text x="480.0" y="428.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">The grey line is the path. It is the same in both rows. One dot for every sixteenth of the duration.</text>
+</svg><div class="cap">One path, two trajectories. The path says where. The trajectory also says when.</div></div>
+
+<p>The picture shows why the difference matters. Both rows use the same path. In row A the speed is constant. So the motion must jump from rest to full speed at the start, and no motor can do that. In row B the motion starts slowly and stops slowly. The path is the same, but only trajectory B can be followed.</p>
+<p>A trajectory is a function of time. For one joint we write it \(q_d(t)\). Its first derivative \(\dot{q}_d(t)\) is the joint velocity that the plan asks for. Its second derivative \(\ddot{q}_d(t)\) is the joint acceleration. Chapter 3 showed that the torque of a motor contains the term \(I\,\ddot{q}\), the moment of inertia times the acceleration. So a jump in the acceleration is a jump in the torque. A good trajectory therefore keeps the acceleration small and free of jumps.</p>
+<p>The simplest task is a <span class="k">point-to-point motion</span>: the joint starts at rest at \(q_0\) and ends at rest at \(q_f\), after the duration \(T\). The next three sections build three trajectories for this task.</p>
+
+<h2 id="traj_cubic"><span class="num">3.2</span> The cubic polynomial: start at rest, end at rest</h2>
+<p><b>The problem.</b> The joint must go from \(q_0\) to \(q_f\) in the time \(T\). It must be at rest at the start and at rest at the end. Which function \(q_d(t)\) does this?</p>
+<p><b>The idea.</b> We have four conditions. A polynomial with four coefficients can meet four conditions. A polynomial with four coefficients has degree three. It is called a <span class="k">cubic polynomial</span>.</p>
+\[q_d(t) = a_0 + a_1 t + a_2 t^2 + a_3 t^3\]
+<p>Its derivative is the velocity.</p>
+\[\dot{q}_d(t) = a_1 + 2 a_2 t + 3 a_3 t^2\]
+<h3>The four conditions give the four coefficients</h3>
+<p>We write each condition and put the polynomial in.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>condition</th><th>in words</th><th>what it gives</th></tr>
+  <tr><td>\(q_d(0) = q_0\)</td><td>the move starts at the start angle</td><td>\(a_0 = q_0\)</td></tr>
+  <tr><td>\(\dot{q}_d(0) = 0\)</td><td>the joint is at rest at the start</td><td>\(a_1 = 0\)</td></tr>
+  <tr><td>\(q_d(T) = q_f\)</td><td>the move ends at the final angle</td><td>\(a_2 T^2 + a_3 T^3 = \Delta q\)</td></tr>
+  <tr><td>\(\dot{q}_d(T) = 0\)</td><td>the joint is at rest at the end</td><td>\(2 a_2 T + 3 a_3 T^2 = 0\)</td></tr>
+</table></div>
+<p>The last row gives \(a_3 = -\dfrac{2 a_2}{3T}\). We put this into the third row.</p>
+\[a_2 T^2 - \frac{2 a_2}{3T}\,T^3 = \frac{a_2 T^2}{3} = \Delta q\]
+<p>So the two remaining coefficients are</p>
+\[a_2 = \frac{3\,\Delta q}{T^2} \qquad a_3 = -\frac{2\,\Delta q}{T^3}\]
+<p>The cubic trajectory is therefore</p>
+\[q_d(t) = q_0 + \Delta q\left[\,3\left(\frac{t}{T}\right)^{2} - 2\left(\frac{t}{T}\right)^{3}\right]\]
+<h3>Its velocity and its acceleration</h3>
+<p>We take the derivative once for the velocity and once more for the acceleration.</p>
+\[\dot{q}_d(t) = \frac{6\,\Delta q}{T^2}\; t\left(1 - \frac{t}{T}\right) \qquad\qquad \ddot{q}_d(t) = \frac{6\,\Delta q}{T^2}\left(1 - \frac{2t}{T}\right)\]
+<p>The velocity is zero at \(t = 0\) and at \(t = T\), as we asked. It is largest half-way, at \(t = T/2\).</p>
+\[\dot{q}_{\text{peak}} = \frac{3}{2}\,\frac{\Delta q}{T}\]
+<p>The acceleration is largest at the very start, and equally large with the opposite sign at the end.</p>
+\[\ddot{q}_{\text{peak}} = \frac{6\,\Delta q}{T^2}\]
+<p><b>What this means for the robot.</b> The cubic gives a smooth angle and a smooth velocity. But look at the acceleration at \(t = 0\). Before the move it is zero. At the first instant of the move it is \(6\,\Delta q / T^2\). The acceleration jumps. The torque of the motor must jump with it, and the jump shakes the arm. The next section removes this jump.</p>
+
+<h2 id="traj_quintic"><span class="num">3.3</span> The quintic polynomial: no jump in the acceleration</h2>
+<p><b>The problem.</b> The cubic trajectory asks for a sudden acceleration at the start and at the end. We want the acceleration to start at zero and to end at zero.</p>
+<p><b>The idea.</b> We add two conditions: \(\ddot{q}_d(0) = 0\) and \(\ddot{q}_d(T) = 0\). Now there are six conditions. So we need a polynomial with six coefficients. It has degree five, and it is called a <span class="k">quintic polynomial</span>.</p>
+\[q_d(t) = a_0 + a_1 t + a_2 t^2 + a_3 t^3 + a_4 t^4 + a_5 t^5\]
+<h3>The six conditions give the six coefficients</h3>
+<p>The three conditions at \(t = 0\) are quick. The angle is \(q_0\), so \(a_0 = q_0\). The velocity is zero, so \(a_1 = 0\). The acceleration at \(t = 0\) is \(2 a_2\). It is zero, so \(a_2 = 0\).</p>
+<p>Three coefficients are left, and three conditions at \(t = T\). To keep the lines short we write \(A = a_3 T^3\), \(B = a_4 T^4\) and \(C = a_5 T^5\).</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>condition at \(t = T\)</th><th>what it gives</th></tr>
+  <tr><td>the angle is \(q_f\)</td><td>\(A + B + C = \Delta q\)</td></tr>
+  <tr><td>the velocity is zero</td><td>\(3A + 4B + 5C = 0\)</td></tr>
+  <tr><td>the acceleration is zero</td><td>\(6A + 12B + 20C = 0\)</td></tr>
+</table></div>
+<p>We remove \(A\) from the second and the third line. Subtract three times the first line from the second. Subtract six times the first line from the third.</p>
+\[B + 2C = -3\,\Delta q \qquad\qquad 6B + 14C = -6\,\Delta q\]
+<p>Now subtract six times the left equation from the right one. This leaves \(2C = 12\,\Delta q\). So \(C = 6\,\Delta q\). Then \(B = -15\,\Delta q\) and \(A = 10\,\Delta q\).</p>
+\[a_3 = \frac{10\,\Delta q}{T^3} \qquad a_4 = -\frac{15\,\Delta q}{T^4} \qquad a_5 = \frac{6\,\Delta q}{T^5}\]
+<p>The quintic trajectory is therefore</p>
+\[q_d(t) = q_0 + \Delta q\left[\,10\left(\frac{t}{T}\right)^{3} - 15\left(\frac{t}{T}\right)^{4} + 6\left(\frac{t}{T}\right)^{5}\right]\]
+<p>This is the curve of the minimum-jerk model in Section 2. The smoothest movement of a human hand and the six conditions of this section lead to the same polynomial.</p>
+<h3>Its velocity and its acceleration</h3>
+<p>We write \(s = t/T\). Then \(s\) runs from 0 to 1 during the move.</p>
+\[\dot{q}_d = \frac{\Delta q}{T}\left(30 s^2 - 60 s^3 + 30 s^4\right) \qquad\qquad \ddot{q}_d = \frac{\Delta q}{T^2}\left(60 s - 180 s^2 + 120 s^3\right)\]
+<p>The velocity is largest half-way. We put \(s = 1/2\) into the first formula.</p>
+\[\dot{q}_{\text{peak}} = \frac{15}{8}\,\frac{\Delta q}{T}\]
+<p>The acceleration is largest where its own derivative is zero. The derivative of \(60 s - 180 s^2 + 120 s^3\) is \(60 - 360 s + 360 s^2\). It is zero at \(s = \tfrac{1}{2} - \tfrac{\sqrt{3}}{6}\), which is about 0.21. We put this into the second formula.</p>
+\[\ddot{q}_{\text{peak}} = \frac{10}{\sqrt{3}}\,\frac{\Delta q}{T^2} \approx 5.77\,\frac{\Delta q}{T^2}\]
+<p><b>What this means for the robot.</b> The quintic starts and ends with zero velocity and zero acceleration. So the torque of the motor rises from its holding value without a jump. For the same move, the quintic has a higher peak velocity than the cubic: \(\tfrac{15}{8}\,\Delta q / T\) in place of \(\tfrac{3}{2}\,\Delta q / T\). The quintic is the standard choice for a point-to-point motion.</p>
+
+<h2 id="traj_trap"><span class="num">3.4</span> The trapezoidal velocity profile: use the limits of the motor</h2>
+<p><b>The problem.</b> A motor has a largest velocity and a largest acceleration. A polynomial reaches its peak values only for an instant. For the rest of the move the velocity and the acceleration are below the limits. So the move takes longer than the motor requires.</p>
+<p><b>The idea.</b> We let the joint accelerate at a constant acceleration, then run at a constant velocity, then brake at the same constant acceleration. The plot of the velocity against time has the shape of a trapezoid. So this trajectory is called a <span class="k">trapezoidal velocity profile</span>.</p>
+<p>The move has three phases. We call the time of the first phase \(t_a\). The braking phase takes the same time. We call the constant acceleration \(a\) and the constant velocity in the middle \(v\).</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>phase</th><th>time</th><th>acceleration</th><th>velocity</th></tr>
+  <tr><td>accelerate</td><td>\(0\) to \(t_a\)</td><td>\(+a\)</td><td>rises from 0 to \(v\)</td></tr>
+  <tr><td>cruise</td><td>\(t_a\) to \(T - t_a\)</td><td>0</td><td>stays at \(v\)</td></tr>
+  <tr><td>brake</td><td>\(T - t_a\) to \(T\)</td><td>\(-a\)</td><td>falls from \(v\) to 0</td></tr>
+</table></div>
+<h3>Two equations for \(v\), \(a\), \(t_a\) and \(T\)</h3>
+<p>The velocity rises by \(a\) every second, and it reaches \(v\) after \(t_a\). So</p>
+\[v = a\,t_a\]
+<p>The angle that the joint travels is the area under the velocity curve. In the first phase the mean velocity is \(v/2\), so the joint travels \(\tfrac{1}{2} v\,t_a\). The braking phase gives the same. The cruise phase gives \(v\,(T - 2 t_a)\). We add the three parts.</p>
+\[\Delta q = \tfrac{1}{2} v\,t_a + v\,(T - 2 t_a) + \tfrac{1}{2} v\,t_a = v\,(T - t_a)\]
+<p>These two equations answer two different questions.</p>
+<p><b>The duration is given.</b> We choose \(T\) and \(t_a\). Then the velocity and the acceleration follow.</p>
+\[v = \frac{\Delta q}{T - t_a} \qquad\qquad a = \frac{\Delta q}{t_a\,(T - t_a)}\]
+<p><b>The limits are given.</b> We want the shortest move that respects \(\dot{q}_{\max}\) and \(\ddot{q}_{\max}\). Then we use both limits fully: \(a = \ddot{q}_{\max}\) and \(v = \dot{q}_{\max}\). The first equation gives \(t_a\), and the second gives \(T\).</p>
+\[t_a = \frac{\dot{q}_{\max}}{\ddot{q}_{\max}} \qquad\qquad T = \frac{\Delta q}{\dot{q}_{\max}} + \frac{\dot{q}_{\max}}{\ddot{q}_{\max}}\]
+<p>This works when the move is long enough to reach \(\dot{q}_{\max}\). A short move has no cruise phase. The joint accelerates for half the time and brakes for the other half. Then \(t_a = T/2\), and the area is \(\Delta q = \tfrac{1}{4}\,\ddot{q}_{\max} T^2\). So</p>
+\[T = 2\sqrt{\frac{\Delta q}{\ddot{q}_{\max}}} \qquad \text{when} \qquad \Delta q &lt; \frac{\dot{q}_{\max}^{\,2}}{\ddot{q}_{\max}}\]
+<p><b>What this means for the robot.</b> The trapezoidal profile is the fastest of the three for given limits. It is also easy to compute. Its weakness is the same as that of the cubic. The acceleration jumps four times: at the start, at the end of the first phase, at the start of braking, and at the end.</p>
+
+<h2 id="traj_limits"><span class="num">3.5</span> Choosing the duration: velocity, acceleration and torque limits</h2>
+<p><b>The problem.</b> All three trajectories contain the duration \(T\). A short move saves time. But a short move needs a high velocity and a high acceleration, and the motor has limits. How short can the move be?</p>
+<p><b>The idea.</b> For each trajectory we know the peak velocity and the peak acceleration as formulas in \(\Delta q\) and \(T\). We compare them with the limits and solve for \(T\).</p>
+
+<div class="fig">
+  <canvas id="tr_cv" width="900" height="690" role="img" aria-label="Three plots, one under the other, of the joint angle, the joint velocity and the joint acceleration against time, for a cubic polynomial, a quintic polynomial and a trapezoidal velocity profile between the same two angles in the same duration."></canvas>
+  <div class="cap" id="tr_cap"></div>
+  <div class="ctl">
+    <label class="sl">angle travelled \(\Delta q\) <input id="tr_dq" type="range" min="10" max="120" step="5" value="60"> <span id="tr_dqv"></span></label>
+    <label class="sl">duration \(T\) <input id="tr_T" type="range" min="0.4" max="3" step="0.05" value="1"> <span id="tr_Tv"></span></label>
+    <label class="sl">\(t_a / T\) of the trapezoid <input id="tr_ta" type="range" min="0.05" max="0.5" step="0.05" value="0.25"> <span id="tr_tav"></span></label>
+  </div>
+  <div class="ctl">
+    <button id="tr_b0" aria-pressed="true">Cubic</button>
+    <button id="tr_b1" aria-pressed="true">Quintic</button>
+    <button id="tr_b2" aria-pressed="true">Trapezoid</button>
+  </div>
+</div>
+
+<p>Look at the figure. All three curves of the angle look alike. The differences show in the velocity and in the acceleration. The cubic and the trapezoid start with a jump in the acceleration. The quintic starts from zero. Make the duration shorter with the slider and watch the acceleration grow.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>trajectory</th><th>peak velocity</th><th>peak acceleration</th><th>jumps in the acceleration</th></tr>
+  <tr><td>cubic</td><td>\(1.5\,\dfrac{\Delta q}{T}\)</td><td>\(6\,\dfrac{\Delta q}{T^2}\)</td><td>2</td></tr>
+  <tr><td>quintic</td><td>\(1.875\,\dfrac{\Delta q}{T}\)</td><td>\(5.77\,\dfrac{\Delta q}{T^2}\)</td><td>none</td></tr>
+  <tr><td>trapezoid</td><td>\(\dfrac{\Delta q}{T - t_a}\)</td><td>\(\dfrac{\Delta q}{t_a (T - t_a)}\)</td><td>4</td></tr>
+</table></div>
+<p>The peak velocity is proportional to \(1/T\). The peak acceleration is proportional to \(1/T^2\). So a move that takes twice as long needs half the velocity and a quarter of the acceleration.</p>
+
+<h3>A worked case: the limits of the elbow</h3>
+<p>We take the forearm of the course arm, rotating about the elbow. It travels \(\Delta q = 60^\circ = 1.047\,\text{rad}\) on a quintic trajectory. What is the shortest duration?</p>
+<p><b>The torque limit.</b> Chapter 3 gave the torque of one joint. We leave the friction out.</p>
+\[\tau = I\,\ddot{q} + G(q)\]
+<p>The moment of inertia about the elbow is the moment of inertia about the centre of mass plus \(m\,l_c^2\).</p>
+\[I = 0.060 + 2.81 \times 0.257^2 = 0.246\,\text{kg·m}^2\]
+<p>The gravity torque is largest when the forearm is level. Then it is \(m\,g\,l_c = 2.81 \times 9.81 \times 0.257 = 7.08\,\text{N·m}\). The rated torque of the motor is 11 N·m. So \(11 - 7.08 = 3.92\,\text{N·m}\) is left for the acceleration.</p>
+\[\ddot{q}_{\max} = \frac{3.92}{0.246} = 15.9\,\text{rad/s}^2\]
+<p>The peak acceleration of the quintic must stay below this.</p>
+\[5.77\,\frac{\Delta q}{T^2} \le \ddot{q}_{\max} \quad\Longrightarrow\quad T \ge \sqrt{\frac{5.77 \times 1.047}{15.9}} = 0.62\,\text{s}\]
+<p><b>The velocity.</b> The maker gives the rated torque of the motor at 100 revolutions per minute. This is \(10.5\,\text{rad/s}\). So up to this velocity the motor gives its rated torque. At \(T = 0.62\,\text{s}\) the peak velocity of the quintic is</p>
+\[1.875 \times \frac{1.047}{0.62} = 3.2\,\text{rad/s}\]
+<p>This is far below 10.5 rad/s.</p>
+<p><b>The result.</b> For this move the torque sets the shortest duration, not the velocity. The forearm can make the move in 0.62 s at the rated torque. In practice we choose a longer duration, because the model is never exact and the feedback of Section 4 also needs some torque.</p>
+
+<h2 id="traj_space"><span class="num">3.6</span> Joint space or task space?</h2>
+<p><b>The problem.</b> So far we planned one joint. The task is given for the hand: move it from the position A to the position B. An arm has several joints. In which coordinates do we plan the trajectory?</p>
+<p><b>The idea.</b> There are two choices. The set of all joint angles is called the <span class="k">joint space</span>. The set of all positions of the end effector, here the hand, is called the <span class="k">task space</span>. We can plan a polynomial for each joint angle, or we can plan a polynomial for the position of the hand. The two give different motions.</p>
+
+<div class="fig">
+  <canvas id="sp_cv" width="900" height="560" role="img" aria-label="The two-joint arm moves its hand from position A to position B. With a joint-space trajectory the hand follows a curved path. With a task-space trajectory the hand follows the straight line from A to B."></canvas>
+  <div class="cap" id="sp_cap"></div>
+  <div class="ctl">
+    <button id="sp_j" aria-pressed="true">Joint-space trajectory</button>
+    <button id="sp_t" aria-pressed="false">Task-space trajectory</button>
+    <button id="sp_play">Play</button>
+    <label class="sl">time <input id="sp_s" type="range" min="0" max="1" step="0.005" value="0"> <span id="sp_sv"></span></label>
+  </div>
+</div>
+
+<p>In the figure, A is at \(x = 0.25\,\text{m}\), \(y = 0.45\,\text{m}\) and B is at \(x = 0.65\,\text{m}\), \(y = 0.10\,\text{m}\). Press "Play" for each of the two trajectories and compare the path of the hand.</p>
+
+<h3>A joint-space trajectory</h3>
+<p>We compute the joint angles for A and for B with the inverse kinematics of Chapter 2. This gives a start angle and a final angle for each joint. Then we plan one quintic polynomial for each joint, with the same duration \(T\).</p>
+\[q_{1,d}(t) = q_{1,0} + \Delta q_1\, s(t) \qquad\qquad q_{2,d}(t) = q_{2,0} + \Delta q_2\, s(t)\]
+<p>Here \(s(t)\) is the quintic that runs from 0 to 1.</p>
+\[s(t) = 10\left(\frac{t}{T}\right)^{3} - 15\left(\frac{t}{T}\right)^{4} + 6\left(\frac{t}{T}\right)^{5}\]
+<p>Each joint moves smoothly, and we solve the inverse kinematics only twice. But nobody chose the path of the hand. It is the curve that results when both joints rotate at the same time. In the figure it is the blue curve.</p>
+
+<h3>A task-space trajectory</h3>
+<p>Now we plan the position of the hand. We want it to move on the straight line from A to B. So we apply the same \(s(t)\) to the coordinates of the hand.</p>
+\[x_d(t) = x_A + (x_B - x_A)\,s(t) \qquad\qquad y_d(t) = y_A + (y_B - y_A)\,s(t)\]
+<p>The motors still need joint angles. So at every instant we solve the inverse kinematics for the position \((x_d, y_d)\). This gives the reference of each joint. In the figure the hand now follows the green line.</p>
+
+<h3>Which one to use</h3>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th></th><th>joint-space trajectory</th><th>task-space trajectory</th></tr>
+  <tr><td>path of the hand</td><td>a curve that we did not choose</td><td>the line that we chose</td></tr>
+  <tr><td>inverse kinematics</td><td>solved twice</td><td>solved at every instant</td></tr>
+  <tr><td>joint limits</td><td>easy to respect: every joint angle stays between its start and its end</td><td>must be checked along the whole line</td></tr>
+  <tr><td>singularities</td><td>the joint velocities stay finite</td><td>near a singularity the joint velocities become very large (Chapter 2)</td></tr>
+  <tr><td>use it when</td><td>the hand moves through free space</td><td>the path matters: reaching between obstacles, moving along a surface, pulling a drawer</td></tr>
+</table></div>
+
+<h2 id="traj_via"><span class="num">3.7</span> Via points: a motion through more than two points</h2>
+<p><b>The problem.</b> Often the straight way from the start to the end is blocked, or the hand must pass through a certain position on the way. Then two points are not enough.</p>
+<p><b>The idea.</b> We add points between the start and the end. Such a point is called a <span class="k">via point</span> or <span class="k">waypoint</span>. We plan one polynomial segment between each pair of neighbouring points. At a via point, each segment starts with the angle and the velocity at which the segment before it ended.</p>
+
+<div class="fig"><svg id="fig_via" viewBox="0 0 960 380" role="img" aria-label="Two plots of a joint angle against time. The joint goes from 30 degrees to 70 degrees in one second and then to 90 degrees in one more second. In the left plot the curve is flat at the via point, so the joint stops there. In the right plot the curve passes the via point with a slope, so the joint keeps moving." style="width:100%;height:auto;display:block">
+<text x="250.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">Stop at the via point</text><line x1="60.0" y1="330.0" x2="450.0" y2="330.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="60.0" y1="330.0" x2="60.0" y2="80.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="60.0" y1="300.0" x2="440.0" y2="300.0" stroke="var(--line)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/><text x="50.0" y="307.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">30°</text><line x1="60.0" y1="180.0" x2="440.0" y2="180.0" stroke="var(--line)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/><text x="50.0" y="187.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">70°</text><line x1="60.0" y1="120.0" x2="440.0" y2="120.0" stroke="var(--line)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/><text x="50.0" y="127.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">90°</text><text x="60.0" y="356.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">0</text><text x="250.0" y="356.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">1 s</text><text x="440.0" y="356.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">2 s</text><polyline points="60.0,300.0 63.2,299.9 66.4,299.6 69.7,299.1 72.9,298.4 76.1,297.6 79.3,296.5 82.5,295.3 85.8,294.0 89.0,292.5 92.2,290.8 95.4,289.0 98.6,287.1 101.9,285.1 105.1,282.9 108.3,280.7 111.5,278.3 114.7,275.9 118.0,273.3 121.2,270.7 124.4,268.0 127.6,265.2 130.8,262.4 134.1,259.5 137.3,256.6 140.5,253.6 143.7,250.6 146.9,247.6 150.2,244.6 153.4,241.5 156.6,238.5 159.8,235.4 163.1,232.4 166.3,229.4 169.5,226.4 172.7,223.4 175.9,220.5 179.2,217.6 182.4,214.8 185.6,212.0 188.8,209.3 192.0,206.7 195.3,204.1 198.5,201.7 201.7,199.3 204.9,197.1 208.1,194.9 211.4,192.9 214.6,191.0 217.8,189.2 221.0,187.5 224.2,186.0 227.5,184.7 230.7,183.5 233.9,182.4 237.1,181.6 240.3,180.9 243.6,180.4 246.8,180.1 250.0,180.0" fill="none" stroke="var(--s)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="250.0,180.0 253.2,179.9 256.4,179.8 259.7,179.6 262.9,179.2 266.1,178.8 269.3,178.3 272.5,177.7 275.8,177.0 279.0,176.2 282.2,175.4 285.4,174.5 288.6,173.6 291.9,172.5 295.1,171.5 298.3,170.3 301.5,169.2 304.7,167.9 308.0,166.7 311.2,165.3 314.4,164.0 317.6,162.6 320.8,161.2 324.1,159.8 327.3,158.3 330.5,156.8 333.7,155.3 336.9,153.8 340.2,152.3 343.4,150.8 346.6,149.2 349.8,147.7 353.1,146.2 356.3,144.7 359.5,143.2 362.7,141.7 365.9,140.2 369.2,138.8 372.4,137.4 375.6,136.0 378.8,134.7 382.0,133.3 385.3,132.1 388.5,130.8 391.7,129.7 394.9,128.5 398.1,127.5 401.4,126.4 404.6,125.5 407.8,124.6 411.0,123.8 414.2,123.0 417.5,122.3 420.7,121.7 423.9,121.2 427.1,120.8 430.3,120.4 433.6,120.2 436.8,120.1 440.0,120.0" fill="none" stroke="var(--wire)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="60.0" cy="300.0" r="9" fill="currentColor"/><circle cx="250.0" cy="180.0" r="9" fill="currentColor"/><circle cx="440.0" cy="120.0" r="9" fill="currentColor"/><text x="264.0" y="210.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">via point</text><text x="710.0" y="36.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">Pass the via point at 30°/s</text><line x1="520.0" y1="330.0" x2="910.0" y2="330.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="520.0" y1="330.0" x2="520.0" y2="80.0" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/><line x1="520.0" y1="300.0" x2="900.0" y2="300.0" stroke="var(--line)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/><text x="510.0" y="307.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">30°</text><line x1="520.0" y1="180.0" x2="900.0" y2="180.0" stroke="var(--line)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/><text x="510.0" y="187.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">70°</text><line x1="520.0" y1="120.0" x2="900.0" y2="120.0" stroke="var(--line)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/><text x="510.0" y="127.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">90°</text><text x="520.0" y="356.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">0</text><text x="710.0" y="356.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">1 s</text><text x="900.0" y="356.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">2 s</text><polyline points="520.0,300.0 523.2,299.9 526.4,299.7 529.7,299.3 532.9,298.8 536.1,298.2 539.3,297.4 542.5,296.4 545.8,295.4 549.0,294.2 552.2,293.0 555.4,291.6 558.6,290.1 561.9,288.5 565.1,286.8 568.3,285.0 571.5,283.1 574.7,281.2 578.0,279.1 581.2,277.0 584.4,274.8 587.6,272.6 590.8,270.2 594.1,267.9 597.3,265.4 600.5,262.9 603.7,260.4 606.9,257.8 610.2,255.2 613.4,252.6 616.6,249.9 619.8,247.2 623.1,244.5 626.3,241.8 629.5,239.0 632.7,236.3 635.9,233.6 639.2,230.8 642.4,228.1 645.6,225.3 648.8,222.6 652.0,220.0 655.3,217.3 658.5,214.7 661.7,212.1 664.9,209.5 668.1,207.0 671.4,204.5 674.6,202.1 677.8,199.7 681.0,197.4 684.2,195.1 687.5,193.0 690.7,190.9 693.9,188.8 697.1,186.9 700.3,185.0 703.6,183.3 706.8,181.6 710.0,180.0" fill="none" stroke="var(--s)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="710.0,180.0 713.2,178.5 716.4,177.0 719.7,175.4 722.9,173.9 726.1,172.4 729.3,170.9 732.5,169.4 735.8,167.9 739.0,166.4 742.2,164.9 745.4,163.4 748.6,161.9 751.9,160.5 755.1,159.0 758.3,157.6 761.5,156.2 764.7,154.8 768.0,153.4 771.2,152.0 774.4,150.7 777.6,149.3 780.8,148.0 784.1,146.7 787.3,145.4 790.5,144.1 793.7,142.9 796.9,141.7 800.2,140.5 803.4,139.3 806.6,138.2 809.8,137.1 813.1,136.0 816.3,134.9 819.5,133.9 822.7,132.9 825.9,131.9 829.2,131.0 832.4,130.0 835.6,129.2 838.8,128.3 842.0,127.5 845.3,126.8 848.5,126.0 851.7,125.3 854.9,124.7 858.1,124.0 861.4,123.5 864.6,122.9 867.8,122.4 871.0,122.0 874.2,121.6 877.5,121.2 880.7,120.9 883.9,120.6 887.1,120.4 890.3,120.2 893.6,120.1 896.8,120.0 900.0,120.0" fill="none" stroke="var(--wire)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="520.0" cy="300.0" r="9" fill="currentColor"/><circle cx="710.0" cy="180.0" r="9" fill="currentColor"/><circle cx="900.0" cy="120.0" r="9" fill="currentColor"/><text x="724.0" y="210.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="start">via point</text>
+</svg><div class="cap">The same three angles, joined by two cubic segments. The velocity at the via point is the only difference.</div></div>
+
+<h3>A cubic segment with a velocity at each end</h3>
+<p>A segment now starts with the velocity \(v_0\) and ends with the velocity \(v_1\). We again use a cubic polynomial with four coefficients, and four conditions.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>condition</th><th>what it gives</th></tr>
+  <tr><td>\(q_d(0) = q_0\)</td><td>\(a_0 = q_0\)</td></tr>
+  <tr><td>\(\dot{q}_d(0) = v_0\)</td><td>\(a_1 = v_0\)</td></tr>
+  <tr><td>\(q_d(T) = q_1\)</td><td>\(a_2 T^2 + a_3 T^3 = \Delta q - v_0 T\)</td></tr>
+  <tr><td>\(\dot{q}_d(T) = v_1\)</td><td>\(2 a_2 T + 3 a_3 T^2 = v_1 - v_0\)</td></tr>
+</table></div>
+<p>Here \(q_1\) is the angle at the end of the segment, \(\Delta q = q_1 - q_0\), and \(T\) is the duration of the segment. We multiply the third line by 3 and the fourth line by \(T\), and subtract. This removes \(a_3\) and gives \(a_2\). Then the fourth line gives \(a_3\).</p>
+\[a_2 = \frac{3\,\Delta q - (2 v_0 + v_1)\,T}{T^2} \qquad\qquad a_3 = \frac{-2\,\Delta q + (v_0 + v_1)\,T}{T^3}\]
+<p>With \(v_0 = v_1 = 0\) these are the coefficients of Section 3.2 again.</p>
+
+<h3>Which velocity at the via point?</h3>
+<p>The left plot of the picture uses zero. The joint stops at the via point and starts again. This is simple, and it is the right choice when the hand must rest there, for example to grasp something.</p>
+<p>The right plot lets the joint pass without stopping. A common rule chooses the velocity from the two neighbouring segments. Compute the mean velocity of the segment before the via point and of the segment after it. If the two have the same sign, use their average. If they have opposite signs, the joint reverses at the via point, so use zero.</p>
+<p>In the picture the joint travels 40° in the first second and 20° in the next. The two mean velocities are 40°/s and 20°/s. Their average is 30°/s. This is the velocity at the via point in the right plot.</p>
+<p><b>What this means for the robot.</b> With via points the arm can follow any sequence of positions. The velocity stays continuous at every via point. The acceleration can still jump there. To remove this jump, use quintic segments, and make the acceleration at the end of each segment equal to the acceleration at the start of the next.</p>
+
+<h2 id="traj_build"><span class="num">3.8</span> Build 1: a planned move on the real arm</h2>
+<p><b>The goal.</b> You plan a quintic trajectory for one joint of the course arm. You send it to the joint as a stream of setpoints. Then you measure how well the joint follows.</p>
+<p><b>The set-up.</b> The joint is the elbow, J3. The other joints hold their angles. The joint runs in the spring mode of Chapter 1, with the gains of the open-source driver for this arm. The table gives them for each joint. For the elbow they are \(k_p = 150\) and \(k_d = 10\). The joint range of J3 comes from the maker and ends at a mechanical stop. A trajectory that ends outside the range drives the joint against the stop, and there the motor turns all its power into heat. So both \(q_0\) and \(q_f\) lie inside the range. The forearm sweeps a circle of radius 0.523 m around the elbow. For a move of 30° in 1 s the hand reaches \(1.875 \times 0.524 \times 0.523 = 0.51\,\text{m/s}\). So no hand and no face is inside this circle during a move.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>joint</th><th>\(k_p\) (N·m/rad)</th><th>\(k_d\) (N·m per rad/s)</th></tr>
+  <tr><td>J1 base</td><td>50</td><td>3</td></tr>
+  <tr><td>J2 shoulder</td><td>150</td><td>10</td></tr>
+  <tr><td>J3 elbow</td><td>150</td><td>10</td></tr>
+  <tr><td>J4 wrist</td><td>50</td><td>5</td></tr>
+  <tr><td>J5 wrist</td><td>50</td><td>4</td></tr>
+  <tr><td>J6 wrist</td><td>50</td><td>4</td></tr>
+</table></div>
+<p class="small">The gains of the open-source driver for this arm.</p>
+<ol>
+  <li><b>Choose the move.</b> Read the present angle of J3. This is \(q_0\). Choose \(q_f = q_0 + 30^\circ\), or \(q_0 - 30^\circ\) if that is the side with room in the joint range. Choose \(T = 2\,\text{s}\).</li>
+  <li><b>Compute the plan.</b> Compute \(a_3\), \(a_4\) and \(a_5\) by hand. Compute \(q_d\) at \(t = T/2\). It must be equal to \((q_0 + q_f)/2\).</li>
+  <li><b>Compare the plan with the motor.</b> Compute the peak velocity and the peak acceleration. Compute the largest torque of the move, \(I\,\ddot{q}_{\text{peak}} + 7.08\,\text{N·m}\), with \(I = 0.246\,\text{kg·m}^2\). Compare it with two numbers of the maker. Below the rated torque of 11 N·m the motor can give the torque all the time. Between 11 N·m and the peak torque of 36 N·m the motor can give it for a short while, and the heat grows with the square of the torque. Above 36 N·m the motor cannot give it, and the joint falls behind the plan.</li>
+  <li><b>Send the trajectory.</b> Write a loop. In every pass it computes \(q_d(t)\) and \(\dot{q}_d(t)\) from the time since the start, and sends both to the joint as the setpoints of the spring mode. It also records the measured angle \(q\). After the time \(T\) it keeps sending \(q_f\) with zero velocity.</li>
+  <li><b>Measure.</b> Plot \(q_d(t)\) and \(q(t)\) in one plot. Find the largest tracking error during the move, and the error that remains two seconds after the end.</li>
+  <li><b>A shorter move.</b> Repeat steps 2 to 5 with \(T = 1\,\text{s}\). Then compute the duration at which the largest torque of your move is 11 N·m, with the rule of the worked example above. Choose a third duration between this value and 1 s, and run it. Do step 3 first each time. The tracking error will grow. The cause is the spring mode: with \(k_p = 150\), each extra 1 N·m needs an angle error of \(1/150\,\text{rad} = 0.4^\circ\).</li>
+  <li><b>Go back.</b> Send the same trajectory from \(q_f\) back to \(q_0\).</li>
+  <li><b>Discuss.</b> The error that remains at the end is not zero. In which direction is it? Section 4 explains where it comes from.</li>
+</ol>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>duration \(T\)</th><th>peak velocity (rad/s)</th><th>peak acceleration (rad/s²)</th><th>peak torque (N·m)</th><th>largest tracking error (°)</th><th>error after the move (°)</th></tr>
+  <tr><td>2 s</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>1 s</td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>your choice</td><td></td><td></td><td></td><td></td><td></td></tr>
+</table></div>
+
+<div class="part" id="part2"><h2>Section 4. Following the plan: feedback control</h2><p>A plan does not move the arm. The motors need torques. This section builds the rule that turns the plan and the measured motion into a torque.</p></div>
+
+<h2 id="ctrl_why"><span class="num">4.1</span> Why a plan alone is not enough: feedback</h2>
+<p><b>The problem.</b> Section 3 gave us a reference \(q_d(t)\) for every joint. Chapter 3 gave us inverse dynamics: the torque for a desired motion. So we could compute the torque for the whole plan in advance and send it to the motors. Would the arm then follow the plan?</p>
+<p><b>The idea.</b> It would not, because the model is never exact, and forces from outside act on the arm. So we measure the joint angle during the move, compare it with the reference, and correct the torque. Using the measurement in this way is called <span class="k">feedback</span>.</p>
+
+<div class="fig"><svg id="fig_loop" viewBox="0 0 960 330" role="img" aria-label="A block diagram of a feedback loop. The reference angle enters on the left. The measured angle is subtracted from it, which gives the tracking error. The controller turns the error into a torque. The torque drives the motor and the link. The encoder measures the joint angle and returns it to the subtraction." style="width:100%;height:auto;display:block">
+<text x="40.0" y="96.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="19" text-anchor="start" font-weight="bold">reference</text><text x="40.0" y="118.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="21" text-anchor="start" font-weight="bold" font-style="italic">q<tspan baseline-shift="sub" font-size="70%">d</tspan></text><line x1="40.0" y1="130.0" x2="158.0" y2="130.0" stroke="var(--s)" stroke-width="3.5" stroke-linecap="round"/><polygon points="172.0,130.0 158.0,137.0 158.0,123.0" fill="var(--s)"/><circle cx="196.0" cy="130.0" r="22" fill="none" stroke="currentColor" stroke-width="3"/><text x="196.0" y="138.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="26" text-anchor="middle" font-weight="bold">−</text><text x="166.0" y="116.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle">+</text><line x1="220.0" y1="130.0" x2="286.0" y2="130.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="300.0,130.0 286.0,137.0 286.0,123.0" fill="currentColor"/><text x="260.0" y="116.0" font-family="-apple-system,sans-serif" fill="var(--bad)" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">e</text><rect x="300" y="82" width="190" height="96" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="395.0" y="124.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">controller</text><text x="395.0" y="152.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">computes a torque</text><line x1="490.0" y1="130.0" x2="566.0" y2="130.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="580.0,130.0 566.0,137.0 566.0,123.0" fill="currentColor"/><text x="535.0" y="116.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">τ</text><rect x="580" y="82" width="190" height="96" rx="12" fill="var(--bg)" stroke="var(--wire)" stroke-width="3"/><text x="675.0" y="124.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">motor and link</text><text x="675.0" y="152.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">the joint moves</text><line x1="770.0" y1="130.0" x2="906.0" y2="130.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><polygon points="920.0,130.0 906.0,137.0 906.0,123.0" fill="var(--wire)"/><text x="846.0" y="96.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="19" text-anchor="middle" font-weight="bold">measured</text><text x="846.0" y="118.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="21" text-anchor="middle" font-weight="bold" font-style="italic">q</text><circle cx="820.0" cy="130.0" r="6" fill="var(--wire)"/><line x1="820.0" y1="130.0" x2="820.0" y2="270.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><line x1="820.0" y1="270.0" x2="196.0" y2="270.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><line x1="196.0" y1="270.0" x2="196.0" y2="168.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><polygon points="196.0,154.0 203.0,168.0 189.0,168.0" fill="var(--wire)"/><rect x="420" y="236" width="180" height="68" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="3"/><text x="510.0" y="278.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">encoder</text><text x="196.0" y="310.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="19" text-anchor="middle" font-weight="bold">feedback</text>
+</svg><div class="cap">The feedback loop of one joint. The measured angle goes back to the start and is compared with the reference.</div></div>
+
+<h3>Control without feedback</h3>
+<p>Sending a command that was computed in advance, without looking at the result, is called <span class="k">open-loop control</span>. For one joint the command would be the torque of Chapter 3, computed from the plan.</p>
+\[\tau(t) = I\,\ddot{q}_d(t) + G\big(q_d(t)\big)\]
+<p>This is exactly right only if three things hold. The numbers \(I\) and \(G\) of the model are the true ones. There is no friction. And nothing touches the arm. None of the three holds on a real arm. The mass of the gripper changes when it picks something up. Friction is always there. A cable pulls on a link.</p>
+<p>Any such difference gives the joint a small wrong acceleration. A wrong acceleration becomes a wrong velocity, and a wrong velocity becomes a wrong angle that keeps growing. Open-loop control does not measure the angle. So it does not correct this error.</p>
+
+<h3>Control with feedback</h3>
+<p>The picture shows the other way. The encoder of the joint measures \(q\). We subtract it from the reference. The result is the tracking error \(e = q_d - q\). A rule called the <span class="k">controller</span> turns the error into a torque. The torque moves the joint, the sensor measures again, and the loop repeats. This is <span class="k">closed-loop control</span>.</p>
+<p>The loop corrects an error from any cause. It uses only the measured error. It does not use the cause of the error.</p>
+<p><b>What this means for the robot.</b> We keep both. The plan and the model give a torque in advance. This part is called <span class="k">feedforward</span>. The feedback corrects the error that remains. The next sections build the feedback rule, and then join the two.</p>
+
+<h2 id="ctrl_pd"><span class="num">4.2</span> The proportional-derivative control law</h2>
+<p><b>The problem.</b> The controller must turn the tracking error into a torque. Which rule should it use?</p>
+<p><b>The idea.</b> When the joint is behind the reference, push it forward, and push harder when it is further behind. This alone would make the joint oscillate about the reference. So add a second torque, proportional to the rate of change of the error. It slows the joint as it approaches the reference. These two terms together are <span class="k">proportional-derivative control</span>, or PD control.</p>
+\[\tau = k_p\,e + k_d\,\dot{e}\]
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>term</th><th>name</th><th>what it does</th></tr>
+  <tr><td>\(k_p\,e\)</td><td>proportional term</td><td>A torque of \(k_p\) times the error. It acts toward the reference, like the torque of a spring. \(k_p\) is the stiffness of this spring.</td></tr>
+  <tr><td>\(k_d\,\dot{e}\)</td><td>derivative term</td><td>A torque of \(k_d\) times the rate of change of the error. It opposes the velocity of the joint relative to the reference, like the torque of a damper. \(k_d\) is the damping.</td></tr>
+</table></div>
+<p>The numbers \(k_p\) and \(k_d\) are called the <span class="k">gains</span> of the controller.</p>
+<h3>This is the spring mode of the joint motor</h3>
+<p>We have \(e = q_d - q\), so \(\dot{e} = \dot{q}_d - \dot{q}\). We put this in and add a feedforward torque.</p>
+\[\tau = k_p\,(q_d - q) + k_d\,(\dot{q}_d - \dot{q}) + \tau_{\text{ff}}\]
+<p>This is the command of the spring mode in Chapter 1. There we sent five numbers to the joint: a desired angle, a desired velocity, a stiffness, a damping and a feedforward torque. The table gives the symbol and the source of each one.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>number in the command</th><th>symbol</th><th>where it comes from</th></tr>
+  <tr><td>desired angle</td><td>\(q_d\)</td><td>the trajectory of Section 3</td></tr>
+  <tr><td>desired velocity</td><td>\(\dot{q}_d\)</td><td>the derivative of the trajectory</td></tr>
+  <tr><td>stiffness</td><td>\(k_p\)</td><td>the proportional gain; the next section shows how to choose it</td></tr>
+  <tr><td>damping</td><td>\(k_d\)</td><td>the derivative gain; the next section shows how to choose it</td></tr>
+  <tr><td>feedforward torque</td><td>\(\tau_{\text{ff}}\)</td><td>the feedforward torque from the model of Chapter 3</td></tr>
+</table></div>
+<p>The motor runs this law itself, many times faster than our program can. Our program sends the five numbers.</p>
+
+<h2 id="ctrl_resp"><span class="num">4.3</span> Choosing the gains: natural frequency and damping ratio</h2>
+<p><b>The problem.</b> The control law has two gains. With the wrong values the joint is slow, or it overshoots and oscillates. We want to choose \(k_p\) and \(k_d\) so that the joint reaches a new setpoint fast and without oscillating.</p>
+<p><b>The idea.</b> We write the equation that the tracking error obeys. It turns out to be the equation of a mass on a spring with a damper. Two numbers describe the motion of such a system: the frequency at which it would oscillate without damping, and the strength of the damping compared with the damping that just prevents oscillation. We choose these two numbers, and they give the gains.</p>
+
+<h3>The equation of the error</h3>
+<p>We take one joint and leave gravity out for now. The next section brings it back. The equation of motion of Chapter 3 is then</p>
+\[I\,\ddot{q} = \tau\]
+<p>The setpoint \(q_d\) is constant. So \(\dot{e} = -\dot{q}\) and \(\ddot{e} = -\ddot{q}\). We put the PD law in for \(\tau\).</p>
+\[-I\,\ddot{e} = k_p\,e + k_d\,\dot{e} \quad\Longrightarrow\quad I\,\ddot{e} + k_d\,\dot{e} + k_p\,e = 0\]
+<p>We divide by \(I\) and give the two coefficients names.</p>
+\[\ddot{e} + 2\,\zeta\,\omega_n\,\dot{e} + \omega_n^2\,e = 0 \qquad\text{with}\qquad \omega_n = \sqrt{\frac{k_p}{I}} \qquad \zeta = \frac{k_d}{2\sqrt{k_p\,I}}\]
+<p>\(\omega_n\) is the <span class="k">natural frequency</span>. It is the frequency at which the joint would oscillate if there were no damping. \(\zeta\) is the <span class="k">damping ratio</span>. It is the damping \(k_d\) divided by the critical damping \(2\sqrt{k_p\,I}\). The critical damping is the smallest damping at which the joint does not oscillate.</p>
+
+<h3>How the error dies away</h3>
+<p>We look for solutions of the form \(e = e^{\lambda t}\). Putting this into the equation gives</p>
+\[\lambda^2 + 2\,\zeta\,\omega_n\,\lambda + \omega_n^2 = 0 \quad\Longrightarrow\quad \lambda = -\zeta\,\omega_n \pm \omega_n\sqrt{\zeta^2 - 1}\]
+<p>The sign of \(\zeta^2 - 1\) under the square root decides the kind of motion. There are three cases.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>case</th><th>name</th><th>what the joint does</th></tr>
+  <tr><td>\(\zeta &lt; 1\)</td><td>underdamped</td><td>It goes past the setpoint, comes back, and oscillates a few times before it rests.</td></tr>
+  <tr><td>\(\zeta = 1\)</td><td>critically damped</td><td>It reaches the setpoint in the shortest time that is possible without going past it, as long as the torque stays below its limit.</td></tr>
+  <tr><td>\(\zeta &gt; 1\)</td><td>overdamped</td><td>It approaches the setpoint slowly and does not go past it.</td></tr>
+</table></div>
+<p><b>The underdamped case.</b> For \(\zeta &lt; 1\) the square root is the root of a negative number. So \(\lambda = -\zeta\omega_n \pm i\,\omega_d\), with \(\omega_d = \omega_n\sqrt{1 - \zeta^2}\). The solutions are a cosine and a sine of \(\omega_d t\), each multiplied by \(e^{-\zeta\omega_n t}\). The joint starts at rest with the error \(e_0\). These two conditions fix the coefficients of the cosine and of the sine.</p>
+\[e(t) = e_0\,e^{-\zeta\omega_n t}\left[\cos(\omega_d t) + \frac{\zeta}{\sqrt{1 - \zeta^2}}\,\sin(\omega_d t)\right]\]
+<p>The factor \(e^{-\zeta\omega_n t}\) makes the amplitude of the oscillation smaller with time. The bracket is the oscillation.</p>
+<p><b>Overshoot.</b> The joint is furthest past the setpoint when \(\dot{e} = 0\) for the first time after the start. The derivative of the solution is</p>
+\[\dot{e}(t) = -e_0\,\frac{\omega_n^2}{\omega_d}\,e^{-\zeta\omega_n t}\,\sin(\omega_d t)\]
+<p>It is zero when \(\omega_d t = \pi\). We put this time into \(e(t)\). The sine is zero and the cosine is \(-1\).</p>
+\[e = -e_0\,\exp\!\left(-\frac{\pi\,\zeta}{\sqrt{1 - \zeta^2}}\right)\]
+<p>The minus sign says that the joint is now on the other side of the setpoint. The size of this error, as a fraction of the step \(e_0\), is called the <span class="k">overshoot</span>. It is \(\exp\!\big(-\pi\zeta/\sqrt{1-\zeta^2}\big)\). This formula contains \(\zeta\) and no other quantity.</p>
+<p><b>Settling time.</b> The oscillation stays inside the curve \(e_0\,e^{-\zeta\omega_n t}\). This curve is called the envelope. The <span class="k">settling time</span> \(t_s\) is the time after which the error stays below 2% of the step. The curve reaches 0.02 when \(\zeta\omega_n t = \ln 50 = 3.9\). This is usually rounded to</p>
+\[t_s \approx \frac{4}{\zeta\,\omega_n}\]
+<p><b>The critically damped case.</b> For \(\zeta = 1\) both values of \(\lambda\) are \(-\omega_n\). The solution that starts at rest is</p>
+\[e(t) = e_0\,(1 + \omega_n t)\,e^{-\omega_n t}\]
+<p>It never changes sign, so there is no overshoot. It falls to 2% of \(e_0\) when \(\omega_n t = 5.8\).</p>
+
+<h3>From the desired response to the gains</h3>
+<p>We now solve the two definitions for the gains. We choose \(\omega_n\) and \(\zeta\), and compute \(k_p\) and \(k_d\).</p>
+\[k_p = I\,\omega_n^2 \qquad\qquad k_d = 2\,\zeta\,I\,\omega_n\]
+<p><b>A worked case: the driver's gains.</b> The open-source driver for this arm uses \(k_p = 150\) and \(k_d = 10\) for the elbow (the table in Build 1). For the forearm about the elbow, \(I = 0.246\,\text{kg·m}^2\).</p>
+\[\omega_n = \sqrt{\frac{150}{0.246}} = 24.7\,\text{rad/s} \qquad\qquad \zeta = \frac{10}{2\sqrt{150 \times 0.246}} = 0.82\]
+<p>So this link is underdamped, but it is close to critical damping. The formulas give an overshoot of \(\exp(-\pi \times 0.82 / \sqrt{1 - 0.82^2}) = 0.011\), which is about 1% of the step. The rule gives a settling time of \(4 / (0.82 \times 24.7)\), which is about 0.20 s. The rule uses the envelope of the oscillation, so it is an upper estimate. The error itself stays below 2% after 0.16 s.</p>
+<p><b>A worked case: our own choice.</b> We want no overshoot, and a settling time of 0.5 s. No overshoot means \(\zeta = 1\). The critically damped error is at 2% when \(\omega_n t = 5.8\). So \(\omega_n = 5.8 / 0.5 = 11.6\,\text{rad/s}\).</p>
+\[k_p = 0.246 \times 11.6^2 = 33.1\,\text{N·m/rad} \qquad\qquad k_d = 2 \times 1 \times 0.246 \times 11.6 = 5.7\,\text{N·m per rad/s}\]
+<p><b>Why not make \(k_p\) very large?</b> A larger \(k_p\) gives a larger \(\omega_n\) and a faster joint. But the torque is \(k_p\,e\). Take \(k_p = 150\) and a step of 30°, which is 0.52 rad. At the first instant the law asks for \(150 \times 0.52 = 78\,\text{N·m}\). This is far above the rated torque of 11 N·m. It is also above the peak torque of 36 N·m, so the motor cannot give it. This is why the arm needs the trajectories of Section 3. A trajectory moves the setpoint in small steps, so the error and the torque stay small.</p>
+
+<h2 id="ctrl_grav"><span class="num">4.4</span> Gravity: the steady-state error, and how to remove it</h2>
+<p><b>The problem.</b> The last section left gravity out. On the real arm, gravity pulls every link down all the time. With PD control alone the joint then comes to rest below its setpoint. In Build 1 you measured this as the error that remained after the move.</p>
+<p><b>The idea.</b> We know the gravity torque from Chapter 3. So we add it to the command as a feedforward torque. Then the PD terms no longer have to carry the weight, and the error goes to zero. This is called <span class="k">gravity compensation</span>.</p>
+
+<div class="fig">
+  <canvas id="pd_cv" width="900" height="600" role="img" aria-label="A simulation of the forearm of the course arm turning about the elbow under gravity. A plot shows the reference angle and the simulated angle against time. A second plot shows the motor torque. A drawing shows the link at the end of the simulation."></canvas>
+  <div class="cap" id="pd_cap"></div>
+  <div class="ctl">
+    <label class="sl">\(k_p\) <input id="pd_kp" type="range" min="5" max="200" step="1" value="150"> <span id="pd_kpv"></span></label>
+    <label class="sl">\(k_d\) <input id="pd_kd" type="range" min="0" max="15" step="0.1" value="10"> <span id="pd_kdv"></span></label>
+    <label class="sl">\(k_i\) <input id="pd_ki" type="range" min="0" max="300" step="5" value="0"> <span id="pd_kiv"></span></label>
+  </div>
+  <div class="ctl">
+    <button id="pd_g" aria-pressed="false">Gravity compensation</button>
+    <button id="pd_ref" aria-pressed="false">Quintic reference</button>
+    <button id="pd_push" aria-pressed="false">Push the link at 3 s</button>
+    <button id="pd_mk">Driver's gains</button>
+    <button id="pd_cd">Critically damped</button>
+  </div>
+</div>
+
+<p>The figure simulates the forearm of the course arm about the elbow. The link starts level, at 0°, and at rest. The reference stays at 0° for half a second. Then it goes to 30°. The model is \(I\,\ddot{q} = \tau - G(q)\), and the torque is limited to the peak torque of 36 N·m.</p>
+
+<h3>Where the steady-state error comes from</h3>
+<p>Watch the first half second of the plot. The reference does not move, and still the link sinks. The equation of motion with gravity is</p>
+\[I\,\ddot{q} = \tau - G(q)\]
+<p>When the link has come to rest, the velocity and the acceleration are zero. So the motor torque must be equal to the gravity torque. With PD control the torque at rest is \(k_p\,e\), because \(\dot{e} = 0\).</p>
+\[k_p\,e = G(q) \quad\Longrightarrow\quad e_{\text{ss}} = \frac{G(q)}{k_p}\]
+<p>This error is called the <span class="k">steady-state error</span>. The proportional term gives a torque only when the error is not zero. So the link rests at the error where \(k_p\,e\) is equal to the gravity torque.</p>
+<p>For the level forearm, \(G = 7.08\,\text{N·m}\). With \(k_p = 150\) the steady-state error is \(7.08 / 150 = 0.047\,\text{rad}\). This is 2.7°.</p>
+
+<h3>Gravity compensation</h3>
+<p>Press "Gravity compensation" in the figure. The link now stays on the reference. The command has become</p>
+\[\tau = k_p\,e + k_d\,\dot{e} + G(q)\]
+<p>We put this into the equation of motion. The gravity torque appears on both sides and cancels.</p>
+\[I\,\ddot{q} = k_p\,e + k_d\,\dot{e}\]
+<p>This is the equation of the last section. So with gravity compensation, the joint responds as if there were no gravity. The natural frequency and the damping ratio are the ones we designed.</p>
+<p>The compensation removes only the gravity torque that the model predicts. Suppose the gripper holds an object, and the true gravity torque is 10% larger than the model says. Then 10% of \(G\) is left for the spring. The steady-state error is \(0.1 \times 7.08 / 150 = 0.0047\,\text{rad}\), which is 0.27°. This is ten times smaller than without compensation.</p>
+
+<h3>Without a model: the integral term</h3>
+<p>There is a second way to remove the steady-state error. It needs no model of the weight. We add a third term to the law. It is \(k_i\) times the integral of the error over time.</p>
+\[\tau = k_p\,e + k_d\,\dot{e} + k_i \int_0^t e\,dt\]
+<p>This is <span class="k">proportional-integral-derivative control</span>, or PID control. \(k_i\) is the integral gain. The new term works like this. As long as the error is not zero, the integral keeps growing, and the torque grows with it. So the joint can only come to rest where the error is zero. At that point the integral term alone gives the torque that carries the weight.</p>
+<p>Switch gravity compensation off in the figure and raise \(k_i\). The steady-state error disappears. But the integral needs time to build up, and it makes the overshoot larger. When a model of the weight is available, gravity compensation acts at once and is the better choice. The two can also be used together.</p>
+
+<h2 id="ctrl_ctc"><span class="num">4.5</span> Computed torque control: use the whole model</h2>
+<p><b>The problem.</b> We chose the gains for one link with one moment of inertia. An arm with several joints does not have one fixed moment of inertia. Chapter 3 showed that the moment of inertia about a joint axis changes with the configuration of the arm. It also showed that the motion of one joint makes a torque at the other joints. Gains that are right in one configuration are wrong in another.</p>
+<p><b>The idea.</b> We use the full model of Chapter 3. The controller first decides which acceleration each joint should have. Then inverse dynamics computes the torques that give exactly these accelerations. This is <span class="k">computed torque control</span>.</p>
+
+<div class="fig"><svg id="fig_ctc" viewBox="0 0 960 320" role="img" aria-label="A block diagram of computed torque control. The reference angle, velocity and acceleration enter a block that applies proportional-derivative control to the tracking error and gives a desired acceleration. A second block, the inverse dynamics model, turns the desired acceleration into a torque. The torque drives the arm. The measured angle and velocity go back to both blocks." style="width:100%;height:auto;display:block">
+<text x="30.0" y="80.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="19" text-anchor="start" font-weight="bold">reference</text><text x="30.0" y="104.0" font-family="-apple-system,sans-serif" fill="var(--s)" font-size="20" text-anchor="start" font-weight="bold" font-style="italic">q<tspan baseline-shift="sub" font-size="70%">d</tspan>, q̇<tspan baseline-shift="sub" font-size="70%">d</tspan>, q̈<tspan baseline-shift="sub" font-size="70%">d</tspan></text><line x1="30.0" y1="150.0" x2="136.0" y2="150.0" stroke="var(--s)" stroke-width="3.5" stroke-linecap="round"/><polygon points="150.0,150.0 136.0,157.0 136.0,143.0" fill="var(--s)"/><rect x="150" y="100" width="200" height="100" rx="12" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/><text x="250.0" y="138.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">PD on the error</text><text x="250.0" y="166.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">desired acceleration</text><line x1="350.0" y1="150.0" x2="426.0" y2="150.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="440.0,150.0 426.0,157.0 426.0,143.0" fill="currentColor"/><text x="395.0" y="136.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">a</text><rect x="440" y="100" width="220" height="100" rx="12" fill="var(--bg)" stroke="var(--good)" stroke-width="3"/><text x="550.0" y="138.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="20" text-anchor="middle" font-weight="bold">inverse dynamics</text><text x="550.0" y="166.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="17" text-anchor="middle">the model of Chapter 3</text><line x1="660.0" y1="150.0" x2="726.0" y2="150.0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><polygon points="740.0,150.0 726.0,157.0 726.0,143.0" fill="currentColor"/><text x="700.0" y="136.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="22" text-anchor="middle" font-weight="bold" font-style="italic">τ</text><rect x="740" y="100" width="130" height="100" rx="12" fill="var(--bg)" stroke="var(--wire)" stroke-width="3"/><text x="805.0" y="157.0" font-family="-apple-system,sans-serif" fill="currentColor" font-size="21" text-anchor="middle" font-weight="bold">arm</text><line x1="870.0" y1="150.0" x2="926.0" y2="150.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><polygon points="940.0,150.0 926.0,157.0 926.0,143.0" fill="var(--wire)"/><circle cx="900.0" cy="150.0" r="6" fill="var(--wire)"/><line x1="900.0" y1="150.0" x2="900.0" y2="290.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><line x1="900.0" y1="290.0" x2="250.0" y2="290.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><line x1="250.0" y1="290.0" x2="250.0" y2="216.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><polygon points="250.0,202.0 257.0,216.0 243.0,216.0" fill="var(--wire)"/><line x1="550.0" y1="290.0" x2="550.0" y2="290.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><line x1="550.0" y1="290.0" x2="550.0" y2="216.0" stroke="var(--wire)" stroke-width="3.5" stroke-linecap="round"/><polygon points="550.0,202.0 557.0,216.0 543.0,216.0" fill="var(--wire)"/><text x="725.0" y="280.0" font-family="-apple-system,sans-serif" fill="var(--wire)" font-size="19" text-anchor="middle" font-weight="bold" font-style="italic">measured q, q̇</text>
+</svg><div class="cap">Computed torque control. The first block decides the acceleration. The second block uses the model to find the torque for it.</div></div>
+
+<h3>The control law</h3>
+<p>The equation of motion of Chapter 3 for the whole arm is</p>
+\[M(q)\,\ddot{q} + C(q, \dot{q}) + G(q) = \tau\]
+<p>Here \(q\) is the vector of all joint angles. \(M(q)\) is the inertia matrix, also called the mass matrix. \(C(q, \dot{q})\) stands for the Coriolis and centrifugal torques. \(G(q)\) is the vector of the gravity torques.</p>
+<p>The controller chooses a desired acceleration \(a\) for every joint. It takes the acceleration of the plan and adds PD feedback on the error.</p>
+\[a = \ddot{q}_d + K_d\,\dot{e} + K_p\,e\]
+<p>Then it computes the torque for this acceleration with the model.</p>
+\[\tau = M(q)\,a + C(q, \dot{q}) + G(q)\]
+<h3>What the error does</h3>
+<p>We put this torque into the equation of motion. The terms \(C\) and \(G\) appear on both sides and cancel.</p>
+\[M(q)\,\ddot{q} = M(q)\,\big(\ddot{q}_d + K_d\,\dot{e} + K_p\,e\big)\]
+<p>The mass matrix can be inverted, so we can remove it from both sides. With \(\ddot{e} = \ddot{q}_d - \ddot{q}\) this leaves</p>
+\[\ddot{e} + K_d\,\dot{e} + K_p\,e = 0\]
+<p>This is the error equation of Section 4.3, for every joint, in every configuration. We compare it with \(\ddot{e} + 2\zeta\omega_n\dot{e} + \omega_n^2 e = 0\) and read off the gains.</p>
+\[K_p = \omega_n^2 \qquad\qquad K_d = 2\,\zeta\,\omega_n\]
+<p>The moment of inertia is no longer in the gains. The control law multiplies by the mass matrix \(M(q)\), which contains the moments of inertia. So one choice of \(\omega_n\) and \(\zeta\) holds for the whole arm.</p>
+
+<h3>Feedforward and feedback, in one law</h3>
+<p>We multiply the law out and sort it into two parts.</p>
+\[\tau = \underbrace{M(q)\,\ddot{q}_d + C(q, \dot{q}) + G(q)}_{\text{feedforward}} \;+\; \underbrace{M(q)\,\big(K_d\,\dot{e} + K_p\,e\big)}_{\text{feedback}}\]
+<p>The first part is the inverse dynamics of the plan. If the model were exact and nothing disturbed the arm, this part alone would make the arm follow the plan. The second part corrects the remaining error. When the model has errors, the terms do not cancel exactly. Then the error equation has an extra term, and the error does not go exactly to zero. The feedback still makes the error smaller.</p>
+<p><b>On the course arm.</b> The motor already runs PD control in its spring mode. So we send the feedforward part as the feedforward torque \(\tau_{\text{ff}}\), together with \(q_d\), \(\dot{q}_d\), \(k_p\) and \(k_d\). This form is called PD control with feedforward. It is the form that Build 2 uses.</p>
+
+<h2 id="ctrl_build"><span class="num">4.6</span> Build 2: choose the gains, then remove the steady-state error</h2>
+<p><b>The goal.</b> You choose the two gains for a desired response, first in the simulator and then on the real arm. Then you remove the steady-state error with gravity compensation and measure what is left.</p>
+<p><b>The set-up.</b> Part A uses the figure of Section 4.4. Part B uses the elbow, J3, of the course arm, as in Build 1. All moves are the quintic trajectory of Build 1, 30° in 2 s. Its feedforward torque is at most \(7.08 + 0.19 = 7.3\,\text{N·m}\). This is below the rated torque of 11 N·m, so the motor can give it during the whole build.</p>
+<p><b>Part A: in the simulator.</b></p>
+<ol>
+  <li><b>Predict.</b> For \(k_p = 150\), \(k_d = 10\) and \(I = 0.246\,\text{kg·m}^2\), compute \(\omega_n\), \(\zeta\), the overshoot and the settling time by hand.</li>
+  <li><b>Compare.</b> Press "Driver's gains" and "Gravity compensation". Read the overshoot in the caption. Compare it with your number. Your formula has no torque limit. The figure limits the torque to the peak torque of 36 N·m, so its overshoot can be smaller than your number.</li>
+  <li><b>Design.</b> You want a settling time of 0.3 s and no overshoot. Compute \(k_p\) and \(k_d\). Set them in the figure. Read the peak torque. Is it below the rated torque?</li>
+  <li><b>Use a trajectory.</b> Keep your gains and press "Quintic reference". Read the peak torque again.</li>
+  <li><b>Steady-state error.</b> Switch gravity compensation off. For three values of \(k_p\), compute \(e_{\text{ss}} = G / k_p\) at the final angle of 30°, and compare with the figure.</li>
+</ol>
+<p><b>Part B: on the real arm.</b></p>
+<ol start="6">
+  <li><b>Without compensation.</b> Run the trajectory of Build 1 with the driver's gains and \(\tau_{\text{ff}} = 0\). Record the largest tracking error and the error two seconds after the end.</li>
+  <li><b>With compensation.</b> In every pass of your loop, compute the gravity torque of the forearm for the present angle with the formula of Chapter 3, and send it as \(\tau_{\text{ff}}\). Run the same trajectory. Record the two errors again. If the errors are now larger, the sign of your gravity torque is wrong, or your angle is not counted from the horizontal. With the wrong sign the motor pushes the forearm down, and the error after the move doubles, to as much as \(2 \times 7.08 / 150\,\text{rad} = 5.4^\circ\).</li>
+  <li><b>With the full feedforward.</b> Add \(I\,\ddot{q}_d\) to \(\tau_{\text{ff}}\). Run the trajectory once more and record the two errors.</li>
+  <li><b>Go back.</b> After each run, send the trajectory from \(q_f\) back to \(q_0\).</li>
+  <li><b>Discuss.</b> The error after the move is smaller with compensation, but it is not zero. Chapter 3 named two things that the model leaves out: the friction of the joint and the inertia of the motor's own rotor. Which of the two can explain an error that remains when the joint is at rest?</li>
+</ol>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>run</th><th>\(\tau_{\text{ff}}\)</th><th>largest tracking error (°)</th><th>error after the move (°)</th></tr>
+  <tr><td>6</td><td>0</td><td></td><td></td></tr>
+  <tr><td>7</td><td>\(G(q)\)</td><td></td><td></td></tr>
+  <tr><td>8</td><td>\(I\,\ddot{q}_d + G(q)\)</td><td></td><td></td></tr>
+</table></div>
+
+<div class="part" id="part3"><h2>Section 5. Advanced topics</h2><p>Sections 3 and 4 moved the arm through free space. This section looks at two things that a working robot also needs: a controlled contact with the world, and a plan that avoids obstacles.</p></div>
+
+<h2 id="adv_imp"><span class="num">5.1</span> Impedance control: a spring at the hand</h2>
+<p><b>The problem.</b> PD control makes each joint behave like a spring. But the task happens at the hand. When the hand wipes a table, it should press on the table with a small force, and it should follow its path along the table with a small error. And when the hand meets a surface that is not exactly where the plan put it, the position error grows. A position controller with a large \(k_p\) then raises the torque with the error, up to the limit of the motors.</p>
+<p><b>The idea.</b> We put the spring and the damper at the hand, in task space. The controller makes the hand behave as if a spring and a damper tied it to the reference position. Then we choose how stiff the hand is, in each direction. This is <span class="k">impedance control</span>. The word impedance means how much force resists a given motion. Here it has two parts: the stiffness \(K\), a force per metre of position error, and the damping \(D\), a force per metre per second of velocity error.</p>
+
+<div class="fig"><svg id="fig_imp" viewBox="0 0 900 340" role="img" aria-label="The two-joint arm with its hand at the position x. A little away is the reference position x d. A spring is drawn between the hand and the reference position, labelled with the stiffness K and the damping D." style="width:100%;height:auto;display:block">
+<line x1="110.0" y1="290.0" x2="790.0" y2="290.0" stroke="var(--line)" stroke-width="2" stroke-linecap="round"/><line x1="150.0" y1="290.0" x2="252.8" y2="143.2" stroke="var(--s)" stroke-width="14" stroke-linecap="round"/><line x1="252.8" y1="143.2" x2="485.4" y2="205.5" stroke="var(--wire)" stroke-width="12" stroke-linecap="round"/><circle cx="150.0" cy="290.0" r="11" fill="currentColor"/><circle cx="252.8" cy="143.2" r="11" fill="currentColor"/><circle cx="485.4" cy="205.5" r="12" fill="var(--good)"/><circle cx="635.4" cy="135.5" r="14" fill="none" stroke="var(--accent)" stroke-width="4"/><polyline points="499.9,198.8 512.1,207.4 514.5,177.6 539.0,194.9 541.4,165.0 565.9,182.3 568.3,152.5 592.8,169.8 595.2,139.9 619.7,157.2 620.9,142.3" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><text x="471.4" y="245.5" font-family="-apple-system,sans-serif" fill="var(--good)" font-size="20" text-anchor="end" font-weight="bold">x, the hand</text><text x="657.4" y="141.5" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="20" text-anchor="start" font-weight="bold">x<tspan baseline-shift="sub" font-size="70%">d</tspan>, the reference</text><text x="530.4" y="108.5" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="19" text-anchor="middle">stiffness K</text><text x="530.4" y="130.5" font-family="-apple-system,sans-serif" fill="var(--accent)" font-size="19" text-anchor="middle">damping D</text><text x="150.0" y="324.0" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="middle">shoulder</text><text x="234.8" y="131.2" font-family="-apple-system,sans-serif" fill="var(--muted)" font-size="18" text-anchor="end">elbow</text>
+</svg><div class="cap">Impedance control. The hand behaves as if a spring and a damper tied it to the reference position.</div></div>
+
+<h3>The control law</h3>
+<p>We write \(x\) for the position of the hand, as a vector with the two components of Chapter 2, and \(x_d\) for its reference. The spring and the damper in the picture give the force</p>
+\[F = K\,(x_d - x) + D\,(\dot{x}_d - \dot{x})\]
+<p>\(K\) is the stiffness at the hand, in newtons per metre. \(D\) is the damping at the hand, in newtons per metre per second. The motors cannot make a force at the hand directly. They make torques at the joints. Chapter 3 gave the formula: a force \(F\) at the hand needs the joint torques \(J^{\mathsf T} F\), where \(J\) is the Jacobian. We add gravity compensation, so that the spring does not have to carry the arm.</p>
+\[\tau = J^{\mathsf T}(q)\,\Big[K\,(x_d - x) + D\,(\dot{x}_d - \dot{x})\Big] + G(q)\]
+<p>Everything in this law is known. The position \(x\) comes from the joint angles by forward kinematics. The velocity of the hand is \(\dot{x} = J\,\dot{q}\), from Chapter 2. So the controller needs only the encoders of the joints.</p>
+
+<h3>What it gives the robot</h3>
+<p><b>A stiffness for each direction.</b> For the two-joint arm, \(K\) is a matrix with two rows and two columns. Take a \(K\) with a large entry for the \(x\) direction and a small entry for the \(y\) direction, and zeros elsewhere. Then a force in the \(x\) direction moves the hand by a small distance, and the same force in the \(y\) direction moves it by a large distance.</p>
+<p><b>A known contact force.</b> Suppose a surface stops the hand at a distance \(\delta\) before the reference position. The hand is at rest, so the damper gives nothing. The hand presses on the surface with the force \(K\,\delta\). We chose \(K\), so we chose this force. With \(K = 500\,\text{N/m}\) and \(\delta = 1\,\text{cm}\), the force is \(500 \times 0.01 = 5\,\text{N}\).</p>
+<p>Control laws that are written for the task space in this way are also called <span class="k">operational space control</span>.</p>
+
+<h2 id="adv_opt"><span class="num">5.2</span> Trajectory optimisation: obstacles and limits inside the plan</h2>
+<p><b>The problem.</b> A polynomial trajectory does not use any information about obstacles. We checked the limits of the motor after planning, and we placed the via points around an obstacle by hand. For an arm with six joints among several obstacles, this cannot be done by hand.</p>
+<p><b>The idea.</b> We describe what a good trajectory is, and let a program search for it. A number that measures how bad a trajectory is, is called a <span class="k">cost</span>. A condition that a trajectory must meet is called a <span class="k">constraint</span>. Finding the trajectory with the smallest cost that meets all constraints is <span class="k">trajectory optimisation</span>.</p>
+
+<h3>The trajectory as a sequence of waypoints</h3>
+<p>The program cannot search over all functions of time. So we describe the trajectory by \(N\) waypoints \(q_1, q_2, \dots, q_N\), one for every time step \(\Delta t\). Each \(q_k\) is the vector of the joint angles at the step \(k\). The velocity and the acceleration follow from neighbouring waypoints.</p>
+\[\dot{q}_k \approx \frac{q_{k+1} - q_k}{\Delta t} \qquad\qquad \ddot{q}_k \approx \frac{q_{k+1} - 2 q_k + q_{k-1}}{\Delta t^2}\]
+<p>The second formula is the first one applied twice: the change of the velocity from one step to the next, divided by \(\Delta t\).</p>
+
+<h3>The cost and the constraints</h3>
+<p>A smooth trajectory has small accelerations. So a common cost is the sum of the squared accelerations over all steps.</p>
+\[\text{cost} = \sum_{k=2}^{N-1} \left\lVert \frac{q_{k+1} - 2 q_k + q_{k-1}}{\Delta t^2} \right\rVert^{2}\]
+<p>The constraints say what the trajectory must respect.</p>
+<div style="overflow-x:auto"><table class="cmp_tbl">
+  <tr><th>constraint</th><th>as a formula</th></tr>
+  <tr><td>start and end</td><td>\(q_1 = q_{\text{start}}\), \(q_N = q_{\text{goal}}\)</td></tr>
+  <tr><td>joint ranges</td><td>\(q_{\min} \le q_k \le q_{\max}\) for every \(k\)</td></tr>
+  <tr><td>velocity limits</td><td>\(\lvert q_{k+1} - q_k \rvert \le \dot{q}_{\max}\,\Delta t\) for every \(k\)</td></tr>
+  <tr><td>no collision</td><td>the distance between the arm at \(q_k\) and every obstacle is at least \(d_{\min}\), for every \(k\)</td></tr>
+</table></div>
+<p>The distance to an obstacle is computed with forward kinematics, because the obstacle is given in task space and the waypoints are joint angles. A solver changes the waypoints step by step until the cost stops falling and all constraints hold.</p>
+<p>We have already met one optimisation of this kind. The minimum-jerk model of Section 2 asks for the smallest total squared jerk, with the start and the end as its only constraints. Its answer is the quintic polynomial. With obstacles and limits there is no formula for the answer, so a solver finds it.</p>
+<p><b>What it gives the robot.</b> The limits and the obstacles are now inside the plan, and the result is smooth. The solver needs computing time. It also works by improving a first trajectory step by step. So it can stop at a trajectory whose cost is smaller than that of all nearby trajectories, but not the smallest cost of all.</p>
+
+<h3>Where learned planners fit</h3>
+<p>A planner can also be learned from examples. A neural network is trained on recorded motions of a task. It then takes the camera image and the joint angles, and gives the next waypoints. The waypoints are a reference like any other in this chapter. The feedback control of Section 4 still makes the joints follow them. A later chapter of this book covers how a robot learns a skill.</p>
+
+<div class="part" id="wrap_up"><h2>Homework and summary</h2></div>
+<h3>Homework</h3>
+<ol>
+  <li>A joint moves from \(q_0 = 20^\circ\) to \(q_f = 80^\circ\) in \(T = 1.5\,\text{s}\) on a cubic trajectory. Compute the four coefficients, with the angles in radians. Compute the peak velocity and the peak acceleration.</li>
+  <li>Do the same move with a quintic trajectory. Compute \(a_3\), \(a_4\) and \(a_5\), the peak velocity and the peak acceleration. By what factor is the peak velocity higher than for the cubic?</li>
+  <li>A joint has \(\dot{q}_{\max} = 2\,\text{rad/s}\) and \(\ddot{q}_{\max} = 8\,\text{rad/s}^2\). Find the shortest trapezoidal velocity profile for \(\Delta q = 1.5\,\text{rad}\): compute \(t_a\) and \(T\). Then do the same for \(\Delta q = 0.3\,\text{rad}\). Does this move have a cruise phase?</li>
+  <li>The two-joint arm of Chapter 2 moves its hand from \((0.25, 0.45)\,\text{m}\) to \((0.65, 0.10)\,\text{m}\) on a task-space trajectory. Compute the position of the hand at \(t = T/4\). Then compute the two joint angles for this position, with the elbow angle negative.</li>
+  <li>A link has \(I = 0.10\,\text{kg·m}^2\). You want a critically damped response with a settling time of 0.4 s. Compute \(\omega_n\), \(k_p\) and \(k_d\).</li>
+  <li>The forearm of the course arm holds an angle of 60° above the level with PD control, \(k_p = 150\), and no gravity compensation. Compute the steady-state error. Which \(k_p\) would bring it below 1°? What does such a \(k_p\) do to the torque at the start of a step of 10°?</li>
+  <li>Take the computed torque law for one joint, \(\tau = I\,(\ddot{q}_d + K_d\dot{e} + K_p e) + G(q)\). The true moment of inertia is \(1.2\,I\). Put the law into the true equation of motion and write the equation that the error obeys. Which term is new?</li>
+</ol>
+
+<h3>Summary in five lines</h3>
+<ol>
+  <li>A path says where the motion goes. A trajectory also says when. The motors need a trajectory.</li>
+  <li>A quintic polynomial takes a joint from rest to rest with no jump in the acceleration. Its duration is set by the torque and velocity limits of the motor.</li>
+  <li>A joint-space trajectory needs the inverse kinematics only twice, and every joint stays inside its range. A task-space trajectory gives the hand the path we choose. Via points join several segments.</li>
+  <li>PD control turns the tracking error into a torque. Its two gains follow from the natural frequency and the damping ratio that we choose.</li>
+  <li>Feedforward from the model removes most of the error in advance: gravity compensation for the weight, computed torque control for the whole motion. Feedback corrects the rest.</li>
+</ol>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- shared helpers of the figures ---------- */
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const DEG=180/Math.PI;
+const fx=(v,n)=>{const s=(+v).toFixed(n);return (+s===0?Math.abs(+s).toFixed(n):s).replace('-','−');};
+function T_(ctx,s,x,y,size,col,align,bold){ctx.font=(bold?'600 ':'')+size+'px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';ctx.fillStyle=col;ctx.textAlign=align||'left';ctx.fillText(s,x,y);}
+function L_(ctx,x1,y1,x2,y2,col,w,dash){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([]);}
+const _themeFns=[];
+function onTheme(f){_themeFns.push(f);}
+(function(){const run=()=>_themeFns.forEach(f=>f());const mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',run);
+  if(window.MutationObserver)new MutationObserver(run).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});})();
+
+
+/* ---------- d1_body ---------- */
+
+
+/* ---------- d2_traj ---------- */
+/* ---------- the three trajectories, compared ---------- */
+(function(){
+  const cv=$('tr_cv'),ctx=cv.getContext('2d'),cap=$('tr_cap');
+  const on=[true,true,true],COL=['--s','--good','--wire'],NAME=['cubic','quintic','trapezoid'];
+  const I=0.060+2.81*0.257*0.257,GM=2.81*9.81*0.257;          // forearm of the course arm about the elbow (maker's model)
+  // each returns [angle, velocity, acceleration] for s = t/T in 0..1, in units of dq, dq/T, dq/T^2
+  const law=[
+    s=>[3*s*s-2*s*s*s, 6*s*(1-s), 6*(1-2*s)],
+    s=>[10*s**3-15*s**4+6*s**5, 30*s*s-60*s**3+30*s**4, 60*s-180*s*s+120*s**3],
+    (s,r)=>{const v=1/(1-r),a=v/r; if(s<r) return [0.5*a*s*s, a*s, a]; if(s<=1-r) return [0.5*a*r*r+v*(s-r), v, 0];
+      const u=1-s; return [1-0.5*a*u*u, a*u, -a];}];
+  function draw(){
+    const dq=+$('tr_dq').value,T=+$('tr_T').value,r=+$('tr_ta').value;
+    $('tr_dqv').textContent=dq+'°';$('tr_Tv').textContent=T.toFixed(2)+' s';$('tr_tav').textContent=r.toFixed(2);
+    ctx.clearRect(0,0,900,690);
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line');
+    const peak=[[0,0],[0,0],[0,0]],N=400;
+    const cur=law.map((f,k)=>{const p=[];for(let i=0;i<=N;i++){const s=i/N,o=f(s,r);p.push([s*T,dq*o[0],dq/T*o[1],dq/(T*T)*o[2]]);
+      peak[k][0]=Math.max(peak[k][0],Math.abs(dq/T*o[1]));peak[k][1]=Math.max(peak[k][1],Math.abs(dq/(T*T)*o[2]));}return p;});
+    const rows=[['joint angle (°)',1,0,dq*1.08],['joint velocity (°/s)',2,0,0],['joint acceleration (°/s²)',3,0,0]];
+    rows[1][3]=Math.max(...peak.map((p,k)=>on[k]?p[0]:0),1)*1.12;const am=Math.max(...peak.map((p,k)=>on[k]?p[1]:0),1)*1.12;rows[2][2]=-am;rows[2][3]=am;
+    rows.forEach((R,ri)=>{
+      const x0=96,w=780,y0=34+ri*218,h=170,X=t=>x0+t/T*w,Y=v=>y0+h-(v-R[2])/(R[3]-R[2])*h;
+      L_(ctx,x0,y0,x0,y0+h,ln,2);L_(ctx,x0,Y(0),x0+w,Y(0),mut,2);
+      T_(ctx,R[0],x0,y0-12,19,fg,'left',true);
+      T_(ctx,fx(R[3],0),x0-8,y0+12,16,mut,'right');T_(ctx,fx(R[2],0),x0-8,y0+h+2,16,mut,'right');
+      if(ri===2){T_(ctx,'0',x0-8,Y(0)+6,16,mut,'right');T_(ctx,'0',x0,y0+h+22,16,mut,'center');T_(ctx,(T/2).toFixed(2)+' s',X(T/2),y0+h+22,16,mut,'center');T_(ctx,'T = '+T.toFixed(2)+' s',X(T),y0+h+22,16,mut,'right');}
+      cur.forEach((p,k)=>{if(!on[k])return;ctx.beginPath();p.forEach((a,i)=>{const x=X(a[0]),y=Y(a[R[1]]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+        if(ri===2){ctx.lineTo(X(T),Y(0));ctx.moveTo(X(0),Y(0));ctx.lineTo(X(0),Y(p[0][3]));}
+        ctx.strokeStyle=css(COL[k]);ctx.lineWidth=k===1?4.5:3.5;ctx.lineJoin='round';ctx.stroke();});
+    });
+    let s='';
+    [0,1,2].forEach(k=>{if(!on[k])return;const v=peak[k][0]*Math.PI/180,a=peak[k][1]*Math.PI/180,tq=I*a+GM;
+      s+='<b style="color:'+css(COL[k])+'">'+NAME[k]+'</b>: peak velocity '+v.toFixed(2)+' rad/s, peak acceleration '+a.toFixed(1)+' rad/s². On the forearm of the course arm this needs up to '+tq.toFixed(1)+' N·m'+(tq>36?', above the peak torque of 36 N·m. ':tq>11?', above the rated torque of 11 N·m. ':'. ');});
+    cap.innerHTML=s||'Press a button to show a trajectory.';
+  }
+  [0,1,2].forEach(k=>{const b=$('tr_b'+k);b.onclick=()=>{on[k]=!on[k];b.setAttribute('aria-pressed',on[k]);draw();};});
+  ['tr_dq','tr_T','tr_ta'].forEach(id=>$(id).oninput=draw);
+  onTheme(draw);draw();
+})();
+
+/* ---------- joint space or task space ---------- */
+(function(){
+  const cv=$('sp_cv'),ctx=cv.getContext('2d'),cap=$('sp_cap');
+  const L1=0.32,L2=0.43,A=[0.25,0.45],B=[0.65,0.10],OX=300,OY=480,K=560;
+  const P=(x,y)=>[OX+x*K,OY-y*K];
+  const ik=(x,y)=>{const c=(x*x+y*y-L1*L1-L2*L2)/(2*L1*L2),q2=-Math.acos(Math.max(-1,Math.min(1,c)));
+    return [Math.atan2(y,x)-Math.atan2(L2*Math.sin(q2),L1+L2*Math.cos(q2)),q2];};
+  const fk=(q1,q2)=>[[L1*Math.cos(q1),L1*Math.sin(q1)],[L1*Math.cos(q1)+L2*Math.cos(q1+q2),L1*Math.sin(q1)+L2*Math.sin(q1+q2)]];
+  const sOf=u=>10*u**3-15*u**4+6*u**5,qA=ik(...A),qB=ik(...B);
+  const joint=u=>{const s=sOf(u);return [qA[0]+(qB[0]-qA[0])*s,qA[1]+(qB[1]-qA[1])*s];};
+  const task=u=>{const s=sOf(u);return ik(A[0]+(B[0]-A[0])*s,A[1]+(B[1]-A[1])*s);};
+  let mode=0,raf=0;
+  function draw(){
+    const u=+$('sp_s').value;$('sp_sv').textContent='t = '+u.toFixed(2)+' T';
+    ctx.clearRect(0,0,900,560);
+    const fg=css('--fg'),mut=css('--muted'),ln=css('--line');
+    L_(ctx,60,OY,860,OY,ln,2);L_(ctx,OX,520,OX,30,ln,2);T_(ctx,'x',868,OY+6,20,mut,'left',true);T_(ctx,'y',OX,22,20,mut,'center',true);
+    [[joint,'--s'],[task,'--good']].forEach(([f,c],k)=>{ctx.beginPath();for(let i=0;i<=120;i++){const q=f(i/120),h=fk(...q)[1],p=P(...h);i?ctx.lineTo(...p):ctx.moveTo(...p);}
+      ctx.strokeStyle=css(c);ctx.lineWidth=mode===k?5:2.5;ctx.setLineDash(mode===k?[]:[6,8]);ctx.stroke();ctx.setLineDash([]);
+      for(let i=1;i<20&&mode===k;i++){const h=fk(...f(i/20))[1],p=P(...h);ctx.beginPath();ctx.arc(p[0],p[1],5,0,7);ctx.fillStyle=css(c);ctx.fill();}});
+    const q=(mode?task:joint)(u),[e,h]=fk(...q),o=P(0,0),pe=P(...e),ph=P(...h);
+    L_(ctx,o[0],o[1],pe[0],pe[1],css('--s'),13);L_(ctx,pe[0],pe[1],ph[0],ph[1],css('--wire'),11);
+    [[o,10,fg],[pe,9,fg],[ph,10,css('--good')]].forEach(([p,r,c])=>{ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.fillStyle=c;ctx.fill();});
+    [[A,'A'],[B,'B']].forEach(([p,n])=>{const z=P(...p);ctx.beginPath();ctx.arc(z[0],z[1],15,0,7);ctx.strokeStyle=fg;ctx.lineWidth=3;ctx.stroke();T_(ctx,n,z[0]+22,z[1]-14,24,fg,'left',true);});
+    T_(ctx,'shoulder',o[0],o[1]+30,17,mut,'center');
+    T_(ctx,'joint-space trajectory',610,60,19,css('--s'),'left',mode===0);T_(ctx,'task-space trajectory',610,88,19,css('--good'),'left',mode===1);
+    T_(ctx,'q₁ = '+fx(q[0]*DEG,1)+'°',610,150,20,fg,'left');T_(ctx,'q₂ = '+fx(q[1]*DEG,1)+'°',610,180,20,fg,'left');
+    T_(ctx,'x = '+h[0].toFixed(3)+' m',610,222,20,fg,'left');T_(ctx,'y = '+h[1].toFixed(3)+' m',610,252,20,fg,'left');
+    cap.innerHTML=mode?'<b style="color:'+css('--good')+'">Task-space trajectory.</b> The hand moves on the straight line from A to B. The inverse kinematics is solved at every instant. The dots are at equal time steps.'
+      :'<b style="color:'+css('--s')+'">Joint-space trajectory.</b> Each joint follows its own quintic polynomial. The hand moves on a curve that we did not choose. The dots are at equal time steps.';
+  }
+  function set(m){mode=m;$('sp_j').setAttribute('aria-pressed',m===0);$('sp_t').setAttribute('aria-pressed',m===1);draw();}
+  $('sp_j').onclick=()=>set(0);$('sp_t').onclick=()=>set(1);$('sp_s').oninput=()=>{cancelAnimationFrame(raf);draw();};
+  $('sp_play').onclick=()=>{cancelAnimationFrame(raf);const t0=performance.now();(function step(now){const u=Math.min(1,(now-t0)/3000);$('sp_s').value=u;draw();if(u<1)raf=requestAnimationFrame(step);})(t0);};
+  onTheme(draw);draw();
+})();
+
+/* ---------- d3_ctrl ---------- */
+/* ---------- one joint under gravity with PD, PID and gravity compensation ---------- */
+(function(){
+  const cv=$('pd_cv'),ctx=cv.getContext('2d'),cap=$('pd_cap');
+  const I=0.060+2.81*0.257*0.257,GM=2.81*9.81*0.257,LIM=36,RATED=11,TEND=4.5,T0=0.5,STEP=30/DEG,DT=0.0005;
+  let grav=false,quint=false,push=false;
+  const ref=t=>{if(t<T0)return [0,0];if(!quint)return [STEP,0];const s=Math.min(1,(t-T0)/1.0);return [STEP*(10*s**3-15*s**4+6*s**5),STEP*(30*s*s-60*s**3+30*s**4)];};
+  function sim(kp,kd,ki){
+    let q=0,v=0,z=0;const out=[];let pk=0,over=0;
+    for(let i=0;i*DT<=TEND;i++){const t=i*DT,[qd,vd]=ref(t),e=qd-q;z+=e*DT;
+      let tau=kp*e+kd*(vd-v)+ki*z+(grav?GM*Math.cos(q):0);tau=Math.max(-LIM,Math.min(LIM,tau));
+      const dist=push&&t>=3&&t<3.15?-6:0;
+      const a=(tau+dist-GM*Math.cos(q))/I;v+=a*DT;q+=v*DT;
+      if(t>T0){pk=Math.max(pk,Math.abs(tau));if(t<3)over=Math.max(over,q-STEP);}
+      if(i%10===0)out.push([t,qd,q,tau]);}
+    return {out,pk,over,ess:STEP-q,qEnd:q};
+  }
+  function draw(){
+    const kp=+$('pd_kp').value,kd=+$('pd_kd').value,ki=+$('pd_ki').value;
+    $('pd_kpv').textContent=kp;$('pd_kdv').textContent=kd.toFixed(1);$('pd_kiv').textContent=ki;
+    const R=sim(kp,kd,ki),fg=css('--fg'),mut=css('--muted'),ln=css('--line');
+    ctx.clearRect(0,0,900,600);
+    // plot 1: the angle
+    const x0=80,w=540,X=t=>x0+t/TEND*w;
+    let y0=40,h=280,lo=-15,hi=50,Y=v=>y0+h-(v-lo)/(hi-lo)*h;
+    L_(ctx,x0,y0,x0,y0+h,ln,2);[0,30].forEach(a=>{L_(ctx,x0,Y(a),x0+w,Y(a),ln,1.5,[5,7]);T_(ctx,a+'°',x0-8,Y(a)+6,16,mut,'right');});
+    T_(ctx,'joint angle',x0,y0-12,19,fg,'left',true);
+    const curve=(k,col,lw,dash)=>{ctx.beginPath();R.out.forEach((p,i)=>{const x=X(p[0]),y=Y(Math.max(lo,Math.min(hi,p[k]*DEG)));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.lineJoin='round';ctx.stroke();ctx.setLineDash([]);};
+    curve(1,css('--s'),3.5,[8,6]);curve(2,css('--wire'),4);
+    T_(ctx,'reference',x0+w-4,Y(30)-10,16,css('--s'),'right',true);T_(ctx,'simulated angle',x0+w-4,Y(30)+24,16,css('--wire'),'right',true);
+    // plot 2: the torque
+    y0=380;h=150;lo=-10;hi=40;Y=v=>y0+h-(v-lo)/(hi-lo)*h;
+    L_(ctx,x0,y0,x0,y0+h,ln,2);L_(ctx,x0,Y(0),x0+w,Y(0),mut,1.5);T_(ctx,'0',x0-8,Y(0)+6,16,mut,'right');
+    L_(ctx,x0,Y(RATED),x0+w,Y(RATED),css('--good'),1.5,[5,7]);T_(ctx,'rated 11',x0-8,Y(RATED)+6,15,css('--good'),'right');
+    L_(ctx,x0,Y(LIM),x0+w,Y(LIM),css('--bad'),1.5,[5,7]);T_(ctx,'peak 36',x0-8,Y(LIM)+6,15,css('--bad'),'right');
+    T_(ctx,'motor torque (N·m)',x0,y0-12,19,fg,'left',true);
+    ctx.beginPath();R.out.forEach((p,i)=>{const x=X(p[0]),y=Y(Math.max(lo,Math.min(hi,p[3])));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=css('--accent');ctx.lineWidth=3;ctx.stroke();
+    [0,1,2,3,4].forEach(s=>T_(ctx,s+' s',X(s),y0+h+24,16,mut,'center'));
+    // the link at the end
+    const ox=700,oy=330,Lp=160,qe=R.qEnd;
+    T_(ctx,'the link at the end',ox+60,y0-12-340+0,19,fg,'center',true);
+    L_(ctx,ox,oy,ox+Lp+20,oy,ln,2,[5,7]);
+    L_(ctx,ox,oy,ox+Lp*Math.cos(STEP),oy-Lp*Math.sin(STEP),css('--s'),3,[8,6]);
+    L_(ctx,ox,oy,ox+Lp*Math.cos(qe),oy-Lp*Math.sin(qe),css('--wire'),12);
+    ctx.beginPath();ctx.arc(ox,oy,10,0,7);ctx.fillStyle=fg;ctx.fill();
+    T_(ctx,'elbow',ox,oy+34,16,mut,'center');T_(ctx,'reference 30°',ox+Lp*Math.cos(STEP)+6,oy-Lp*Math.sin(STEP)-10,16,css('--s'),'center');
+    T_(ctx,'error at the end',ox+60,oy+90,17,mut,'center');T_(ctx,fx(R.ess*DEG,1)+'°',ox+60,oy+122,26,fg,'center',true);
+    const wn=Math.sqrt(kp/I),ze=kd/(2*Math.sqrt(kp*I));
+    let s='\u03c9ₙ = '+wn.toFixed(1)+' rad/s, \u03b6 = '+ze.toFixed(2)+'. ';
+    s+=(R.over>0.0005?'Overshoot: <b>'+fx(R.over/STEP*100,0)+'%</b> of the step. ':'No overshoot. ');
+    s+='Error at the end: <b>'+fx(R.ess*DEG,1)+'°</b>. Peak torque after the reference moves: <b>'+R.pk.toFixed(1)+' N·m</b>'+(R.pk>=LIM-0.01?', the motor is at its peak torque.':R.pk>RATED?', above the rated torque.':'.');
+    cap.innerHTML=s;
+  }
+  const tog=(id,f)=>{$(id).onclick=()=>{const v=f();$(id).setAttribute('aria-pressed',v);draw();};};
+  tog('pd_g',()=>grav=!grav);tog('pd_ref',()=>quint=!quint);tog('pd_push',()=>push=!push);
+  $('pd_mk').onclick=()=>{$('pd_kp').value=150;$('pd_kd').value=10;$('pd_ki').value=0;draw();};
+  $('pd_cd').onclick=()=>{const kp=+$('pd_kp').value;$('pd_kd').value=(2*Math.sqrt(kp*I)).toFixed(1);draw();};
+  ['pd_kp','pd_kd','pd_ki'].forEach(id=>$(id).oninput=draw);
+  onTheme(draw);draw();
+})();
+
+/* ---------- d4_adv ---------- */
+
+/* ---------- links inside the page ---------- */
+document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;
+  const el=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(!el)return;
+  e.preventDefault();el.scrollIntoView({behavior:'auto',block:'start'});});
+
+</script>
