@@ -530,15 +530,33 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 </div>
 <h4>How the angle is worked out: the equations</h4>
 <p>The goal: get the angle of the rotor and the angle of the joint from the readings of the two chips.</p>
-<p><b>One sensor.</b> The chip under the magnet measures the field of the magnet in two directions at right angles. Call them \(x\) and \(y\). When the magnet has rotated by the angle \(\theta\), the two readings are</p>
-\[B_x = B\cos\theta \qquad\qquad B_y = B\sin\theta\]
-<p>Here \(B\) is the strength of the field at the chip. The chip gets the angle back from the two readings:</p>
-\[\theta = \operatorname{atan2}(B_y,\ B_x)\]
-<p>The function \(\operatorname{atan2}\) gives the angle of the point \((x, y)\) all the way round the circle, from 0° to 360°. It uses the ratio of the two readings. So the answer does not change when the field gets a little weaker or stronger, for example when the magnet warms up.</p>
-<p><b>From the angle of the rotor to the timing of the coils.</b> Call the reading of the motor-side encoder \(\theta_m\). The rotor has \(N_p\) pole pairs. So the pattern of magnets repeats \(N_p\) times in one revolution. The angle that matters for the coil currents is therefore</p>
+<p>Four angles appear in this part. Each has its own letter.</p>
+<ul>
+  <li>\(\theta_m\) is the angle of the rotor. The \(m\) stands for motor. The motor-side encoder measures it. It is the same angle that Section 2 wrote as \(\theta\).</li>
+  <li>\(\theta_{\text{out}}\) is the angle of the output, the part that moves the arm link. The output-side encoder measures it.</li>
+  <li>\(\theta_e\) is the electrical angle. The \(e\) stands for electrical. It is the angle that times the coil currents. No sensor measures it. It is worked out from \(\theta_m\).</li>
+  <li>\(\theta_{\text{joint}}\) is the joint angle that the program uses. It is worked out from \(\theta_m\) and \(\theta_{\text{out}}\) together.</li>
+</ul>
+<p><b>One sensor.</b> The magnet on the end of the shaft is a small disc. One half of the disc is its north pole. The other half is its south pole. At the chip, the field of this magnet is an arrow. The arrow lies flat, parallel to the circuit board. It points from the north half to the south half. Its length is the strength of the field, \(B\).</p>
+<p>The magnet rotates with the rotor. So the arrow rotates too, by the same angle as the rotor. This angle is \(\theta_m\). The length of the arrow stays the same.</p>
+<p>The chip cannot measure the direction of the arrow in one step. It holds two small field sensors instead. Each one measures how much of the arrow lies along one fixed direction on the chip. The two directions are at a right angle. Call them \(x\) and \(y\). The two readings are called \(B_x\) and \(B_y\).</p>
+<div class="fig">
+  <canvas id="bx_cv" width="900" height="480" role="img" aria-label="Left: the disc magnet on the end of the rotor's shaft, with a north half and a south half, seen from the chip. An arrow at the centre shows the field at the chip. It rotates with the magnet. Its part along the chip's x direction is B x, and its part along y is B y. Right: B x and B y drawn against the rotor angle. B x is a cosine curve and B y is a sine curve."></canvas>
+  <div class="cap" id="bx_cap">The disc is the magnet on the end of the rotor's shaft, seen from the chip. The dark arrow is the field of the magnet at the chip. <b class="kA">\(B_x\)</b> is the part of the arrow along the \(x\) direction of the chip. <b class="kG">\(B_y\)</b> is the part along \(y\). The two curves show both readings for one whole revolution. Lower the field strength: both readings shrink together, and the angle that the chip works out stays the same.</div>
+  <div class="ctl"><button id="bx_play" aria-pressed="true">Pause</button><label for="bx_ang" style="display:flex;align-items:center;gap:8px;flex:1 1 220px">Rotor angle <input id="bx_ang" type="range" min="0" max="360" step="1" value="40" style="flex:1 1 auto;min-width:120px" aria-label="Rotor angle"></label><label for="bx_str" style="display:flex;align-items:center;gap:8px;flex:1 1 220px">Field strength <input id="bx_str" type="range" min="50" max="100" step="1" value="100" style="flex:1 1 auto;min-width:120px" aria-label="Field strength, in percent of full strength"></label></div>
+</div>
+<p>When the arrow lies along \(x\), all of it is in \(B_x\), and \(B_y\) is zero. When it has rotated by 90°, all of it is in \(B_y\), and \(B_x\) is zero. At any angle \(\theta_m\) in between, the two readings are</p>
+\[B_x = B\cos\theta_m \qquad\qquad B_y = B\sin\theta_m\]
+<p>The chip then works backward. It has the two numbers \(B_x\) and \(B_y\), and it wants \(\theta_m\). The two numbers are the two sides of a right triangle, and \(\theta_m\) is the angle of that triangle at the centre. So</p>
+\[\tan\theta_m = \frac{B_y}{B_x}\]
+<p>The chip gets \(\theta_m\) from this ratio. The function that does it is written</p>
+\[\theta_m = \operatorname{atan2}(B_y,\ B_x)\]
+<p>It uses the ratio and also the signs of \(B_x\) and \(B_y\). So it gives the angle all the way round the circle, from 0° to 360°. The strength \(B\) is in both readings, so it cancels in the ratio. The answer does not change when the field gets a little weaker or stronger, for example when the magnet warms up.</p>
+<p>The output-side encoder works in the same way. It has its own magnet and its own chip, and it gives \(\theta_{\text{out}}\).</p>
+<p><b>From the angle of the rotor to the timing of the coils.</b> The rotor has \(N_p\) pairs of magnets round it. Each pair is one north pole and one south pole, and it is called a pole pair. Our motors have \(N_p = 14\). Each time one pole pair passes a coil, the current of that coil must go through one full cycle. So one revolution of the rotor needs 14 cycles of the current. The chip therefore needs to know where the rotor is within one pole pair. This is the electrical angle \(\theta_e\). It goes through 360° each time one pole pair passes:</p>
 \[\theta_e = N_p\,\theta_m\]
-<p>This is called the <span class="k">electrical angle</span>. Our motors have \(N_p = 14\).</p>
-<p><b>From two sensors to the joint angle.</b> Call the reading of the output-side encoder \(\theta_{\text{out}}\). The gear ratio is \(N\). The output-side encoder gives the joint angle directly. But the motor-side encoder has a finer resolution at the joint. The rotor rotates \(N\) times as far as the joint, so one step of its sensor is \(N\) times smaller at the joint. So we combine the two. First we use the output-side reading to find \(k\), the number of whole revolutions that the rotor has made:</p>
+<p>For example, when the rotor rotates by 10°, \(\theta_e\) goes through \(14 \times 10^\circ = 140^\circ\). The name for \(\theta_e\) is the <span class="k">electrical angle</span>. The name for \(\theta_m\) is the <span class="k">mechanical angle</span>.</p>
+<p><b>From two sensors to the joint angle.</b> The gear ratio is \(N\). The output-side encoder gives the joint angle directly. But the motor-side encoder has a finer resolution at the joint. The rotor rotates \(N\) times as far as the joint, so one step of its sensor is \(N\) times smaller at the joint. So we combine the two. First we use the output-side reading to find \(k\), the number of whole revolutions that the rotor has made:</p>
 \[k = \operatorname{round}\!\left(\frac{N\,\theta_{\text{out}} - \theta_m}{360^\circ}\right)\]
 <p>Then we take the fine angle from the motor side:</p>
 \[\theta_{\text{joint}} = \frac{\theta_m + 360^\circ\,k}{N}\]
@@ -3601,6 +3619,80 @@ playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'
 new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 text();draw();requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+(function(){
+const cv=document.getElementById('bx_cv');if(!cv)return;
+const ctx=cv.getContext('2d');
+const playB=document.getElementById('bx_play'),sa=document.getElementById('bx_ang'),ss=document.getElementById('bx_str');
+const C=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',TAU=Math.PI*2;
+let th=40*Math.PI/180,playing=true,vis=false,last=performance.now();
+const CX=215,CY=228,R=150,L=112;
+const GX0=485,GX1=870,GW=GX1-GX0,AMP=62,Y1=118,Y2=318;
+// "B" with a small lowered letter after it; returns the x after the text
+function bsub(s,x,y,size,col,rest){ctx.fillStyle=col;ctx.textAlign='left';ctx.font='italic 600 '+size+'px '+FONT;ctx.fillText('B',x,y);
+  let w=ctx.measureText('B').width;ctx.font='italic 600 '+Math.round(size*.72)+'px '+FONT;ctx.fillText(s,x+w+1,y+size*.28);w+=ctx.measureText(s).width+2;
+  if(rest){ctx.font='600 '+size+'px '+FONT;ctx.fillText(rest,x+w+3,y);w+=ctx.measureText(rest).width+3;}return x+w;}
+function arrow(x0,y0,x1,y1,col,lw){const a=Math.atan2(y1-y0,x1-x0),h=lw*3.2;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw;
+  ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1-h*.8*Math.cos(a),y1-h*.8*Math.sin(a));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-h*Math.cos(a-.42),y1-h*Math.sin(a-.42));ctx.lineTo(x1-h*Math.cos(a+.42),y1-h*Math.sin(a+.42));ctx.closePath();ctx.fill();}
+const sg=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2);
+function draw(){
+  const fg=C('--fg'),mut=C('--muted'),line=C('--line'),acc=C('--accent'),good=C('--good'),panel=C('--panel'),cn=C('--n'),cs=C('--s');
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);ctx.lineCap='round';ctx.lineJoin='round';
+  const k=ss.value/100,bx=k*Math.cos(th),by=k*Math.sin(th);
+  // ---- left: the magnet seen from the chip (y of the chip points up)
+  ctx.globalAlpha=.30;
+  ctx.fillStyle=cs;ctx.beginPath();ctx.moveTo(CX,CY);ctx.arc(CX,CY,R,-th-Math.PI/2,-th+Math.PI/2);ctx.closePath();ctx.fill();
+  ctx.fillStyle=cn;ctx.beginPath();ctx.moveTo(CX,CY);ctx.arc(CX,CY,R,-th+Math.PI/2,-th+3*Math.PI/2);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=1;ctx.strokeStyle=line;ctx.lineWidth=2;ctx.beginPath();ctx.arc(CX,CY,R,0,TAU);ctx.stroke();
+  ctx.font='700 24px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle=cs;ctx.fillText('S',CX+(R-22)*Math.cos(th),CY-(R-22)*Math.sin(th));
+  ctx.fillStyle=cn;ctx.fillText('N',CX-(R-22)*Math.cos(th),CY+(R-22)*Math.sin(th));
+  ctx.textBaseline='alphabetic';
+  // the chip
+  ctx.setLineDash([6,5]);ctx.strokeStyle=mut;ctx.lineWidth=2;ctx.strokeRect(CX-34,CY-34,68,68);ctx.setLineDash([]);
+  // the two directions of the chip
+  arrow(CX-R-22,CY,CX+R+34,CY,mut,1.6);arrow(CX,CY+R+22,CX,CY-R-34,mut,1.6);
+  ctx.fillStyle=mut;ctx.font='italic 600 18px '+FONT;ctx.textAlign='left';ctx.fillText('x',CX+R+38,CY+6);ctx.textAlign='center';ctx.fillText('y',CX,CY-R-40);
+  // the field arrow and its two parts
+  const tx=CX+L*bx,ty=CY-L*by;
+  ctx.setLineDash([4,5]);ctx.strokeStyle=mut;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx,CY);ctx.moveTo(tx,ty);ctx.lineTo(CX,ty);ctx.stroke();ctx.setLineDash([]);
+  ctx.strokeStyle=acc;ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(CX,CY);ctx.lineTo(tx,CY);ctx.stroke();
+  ctx.strokeStyle=good;ctx.beginPath();ctx.moveTo(CX,CY);ctx.lineTo(CX,ty);ctx.stroke();
+  arrow(CX,CY,tx,ty,fg,4);
+  // angle arc
+  ctx.strokeStyle=fg;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(CX,CY,30,0,-th,true);ctx.stroke();
+  // readings under the disc
+  let x=42;const yb=H-28;
+  x=bsub('x',x,yb,19,acc,' = '+sg(bx));x=bsub('y',x+22,yb,19,good,' = '+sg(by));
+  ctx.fillStyle=fg;ctx.font='600 19px '+FONT;ctx.textAlign='left';
+  const deg=((Math.atan2(by,bx)*180/Math.PI)%360+360)%360;ctx.fillText('angle = '+deg.toFixed(0)+'°',x+26,yb);
+  ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.fillText('readings in units of the full field strength',42,H-6);
+  // ---- right: the two readings against the rotor angle
+  const px=GX0+GW*th/TAU;
+  [[Y1,'x',acc,Math.cos,bx],[Y2,'y',good,Math.sin,by]].forEach(([y0,s,col,f,v])=>{
+    ctx.strokeStyle=line;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(GX0,y0);ctx.lineTo(GX1,y0);ctx.moveTo(GX0,y0-AMP-10);ctx.lineTo(GX0,y0+AMP+10);ctx.stroke();
+    ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<=180;i++){const a=i/180*TAU,X=GX0+GW*i/180,Y=y0-AMP*k*f(a);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}ctx.stroke();
+    ctx.setLineDash([4,5]);ctx.strokeStyle=mut;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(px,y0-AMP-10);ctx.lineTo(px,y0+AMP+10);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(px,y0-AMP*v,7,0,TAU);ctx.fill();ctx.strokeStyle=panel;ctx.lineWidth=2;ctx.stroke();
+    bsub(s,GX0+6,y0-AMP-18,19,col,s==='x'?' = B cos θₘ':' = B sin θₘ');
+    ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.textAlign='right';ctx.fillText('+B',GX0-6,y0-AMP+5);ctx.fillText('0',GX0-6,y0+5);ctx.fillText('−B',GX0-6,y0+AMP+5);
+  });
+  ctx.fillStyle=mut;ctx.font='14px '+FONT;ctx.textAlign='center';
+  for(let d=0;d<=360;d+=90)ctx.fillText(d+'°',GX0+GW*d/360,Y2+AMP+30);
+  ctx.fillText('rotor angle θₘ',GX0+GW/2,Y2+AMP+52);
+}
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(playing&&vis){th=(th+dt*0.6)%TAU;sa.value=Math.round(th*180/Math.PI);draw();}requestAnimationFrame(frame);}
+sa.addEventListener('input',()=>{th=sa.value*Math.PI/180;playing=false;playB.textContent='Play';playB.setAttribute('aria-pressed','false');draw();});
+ss.addEventListener('input',draw);
+playB.addEventListener('click',()=>{playing=!playing;playB.textContent=playing?'Pause':'Play';playB.setAttribute('aria-pressed',String(playing));});
+new IntersectionObserver(es=>{es.forEach(e=>{vis=e.isIntersecting;});},{threshold:.05}).observe(cv);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+draw();requestAnimationFrame(frame);
 })();
 </script>
 
