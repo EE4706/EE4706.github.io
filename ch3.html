@@ -282,7 +282,8 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <div class="part" id="part0"><h2>Section 3. Motivation: how a living body does it</h2><p>The four questions of Section 2 are not only questions about robots. Your own arm has links, joints and weight, and your brain must send the right commands to the muscles. This section shows, with experiments on people, which problem the body must solve and how the body solves it. The section uses no formulas.</p></div>
 
 <h2 id="fwd_body"><span class="num">3.1</span> Interaction torques: how a living body deals with them</h2>
-<p>Try this with your own arm. Let it hang down loosely. Pull your upper arm backward quickly, and keep your elbow relaxed. Watch your elbow.</p>
+<p>This section makes one point. In an arm with two joints, moving one joint also moves the other joint. So the second joint needs a torque of its own, even when we only want to move the first joint.</p>
+<p>You can feel this on your own arm. Let your arm hang down loosely. Pull your upper arm backward quickly, and keep your elbow relaxed.</p>
 <div class="fig">
   <svg id="fwd_svg_swing" viewBox="0 0 900 430" role="img" aria-label="A loose hanging arm before and after a quick backward pull of the upper arm. Before, the arm hangs straight down. After, the upper arm points backward and the forearm has stayed behind, so the elbow is bent." style="width:100%;height:auto;display:block">
     <line x1="180.0" y1="90.0" x2="180.0" y2="220.0" stroke="var(--s)" stroke-width="15" stroke-linecap="round"/>
@@ -313,11 +314,16 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
   </svg>
   <div class="cap">Left: the arm hangs loosely. Right: the upper arm was pulled backward quickly. The forearm did not follow at once, so the elbow bent.</div>
 </div>
-<p>Your elbow bends. No elbow muscle pulled. The motion of the upper arm bent the elbow.</p>
-<p>The picture shows why. The upper arm moves backward, and it pulls the upper end of the forearm backward with it. This pull acts at the end of the forearm, not at its centre of mass. A force that acts away from the centre of mass of a body rotates the body. So the forearm rotates relative to the upper arm, and the elbow bends.</p>
-<p>To keep the elbow straight, the elbow muscles would have to give a <span class="k">torque</span> that stops this rotation. The torque that the motion of one joint causes at another joint is called an <span class="k">interaction torque</span>.</p>
-<p>Interaction torques act in every fast movement of an arm with more than one joint. When you reach quickly for a cup, your shoulder and your elbow move together, and each one causes a torque at the other. If nothing cancels these torques, the hand does not arrive where it should. A robot arm has the same torques, and its controller must cancel them. We first look at how the human body does it.</p>
-<p>The question of this section is the following. Does the nervous system wait until an interaction torque has disturbed the arm, and then correct the error? Or does it send a command to the muscles in advance, so that the muscles cancel the torque as it arises?</p>
+<p>Your elbow bends. You did not bend it. The movement of your shoulder bent it.</p>
+<p>The reason is the weight of the forearm. The forearm hangs from the elbow. When the upper arm moves backward, it takes the elbow with it. The forearm is heavy, so its lower part does not follow at once. So the forearm tilts, and the elbow bends.</p>
+<p>Suppose you want the elbow to stay straight during this movement. Then your elbow muscles must hold it. They must give a <span class="k">torque</span> at the elbow. This torque is needed only because the shoulder moved. It is called an <span class="k">interaction torque</span>.</p>
+<p>A robot arm is the same. When the shoulder motor moves the upper arm, the elbow motor must give an interaction torque. If it does not, the forearm swings, and the hand misses its target. The later sections of this chapter build the equation that gives this torque. Before that, this section shows how people do it.</p>
+<p>How do the elbow muscles know when to give this torque? There are two possibilities.</p>
+<ol>
+  <li>The elbow starts to bend. The body senses this, and the elbow muscles correct it afterwards.</li>
+  <li>The brain knows in advance that the shoulder movement will bend the elbow. It tenses the elbow muscles at the same time as it moves the shoulder.</li>
+</ol>
+<p>The experiments below show that the body uses the second one.</p>
 <p>Each result below is marked with one of two words. <b>Measured</b> means that researchers recorded the result in an experiment. <b>Model</b> means that researchers calculated the result, or that it is a proposed explanation.</p>
 
 <h3>The muscles act before the interaction torque arrives</h3>
