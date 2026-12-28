@@ -757,6 +757,17 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 <p style="text-align:center"><b>\[m\,g\,l = 2.81 \times 9.81 \times 0.257 = 7.08\,\text{N·m}\]</b></p>
 <p>The <span class="k">parallel-axis theorem</span> says that the moment of inertia of a body about an axis at distance \(l\) from its center of mass is its moment of inertia about the center of mass plus \(m\,l^2\). The forearm's moment of inertia about the elbow is therefore \(I_2\) plus \(m\,l^2\):</p>
 <p style="text-align:center"><b>\[I = 0.060 + 2.81 \times 0.257^2 = 0.246\,\text{kg·m}^2\]</b></p>
+<p>The figure below shows where the two terms come from. In it, \(d\) is the distance from the rotation axis to the center of mass. When the axis passes through the center of mass (\(d = 0\)), the forearm only turns about its own center of mass, so its moment of inertia is \(I_2\). When the axis is moved away from the center of mass, the center of mass also has to travel around a circle of radius \(d\), and this adds \(m\,d^2\). At the elbow, \(d = l = 0.257\,\text{m}\), and \(m\,d^2\) makes up 76% of the total.</p>
+<div class="fig">
+  <canvas id="pax_cv" width="900" height="560" role="img" aria-label="The forearm drawn as a bar turning about an axis. A slider moves the axis away from the center of mass. A bar and a curve show the moment of inertia as the sum of I2, about the center of mass, and m d squared."></canvas>
+  <div class="cap" id="pax_cap"></div>
+  <div class="ctl">
+    <label class="sl">axis to center of mass, d <input id="pax_d" type="range" min="0" max="0.257" step="0.001" value="0.184"> <span id="pax_dv"></span></label>
+    <button id="pax_cm" class="pushr">Center of mass (0)</button>
+    <button id="pax_el">Elbow (0.257)</button>
+    <button id="pax_play" aria-pressed="true">Pause</button>
+  </div>
+</div>
 
 <div class="fig">
   <canvas id="eom_one_cv" width="900" height="560" role="img" aria-label="One link rotating about a joint in a vertical plane. Bars show the motor torque, the weight torque, the friction torque and their sum. A curve shows the torque needed to hold the link at every angle."></canvas>
@@ -3656,4 +3667,104 @@ document.addEventListener('click',function(e){const a=e.target.closest&&e.target
   const el=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(!el)return;
   e.preventDefault();el.scrollIntoView({behavior:'auto',block:'start'});});
 
+</script>
+
+<script>
+/* ---------- figure: the parallel-axis theorem ---------- */
+(function(){
+  const cv=document.getElementById('pax_cv');if(!cv)return;
+  const ctx=cv.getContext('2d'),cap=document.getElementById('pax_cap');
+  const dS=document.getElementById('pax_d'),dV=document.getElementById('pax_dv');
+  const bP=document.getElementById('pax_play');
+  const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const M=2.81,ICM=0.060,LC=0.257,L2=0.523;      // the course arm's forearm, as in the table of symbols
+  const W0=2.4;                                   // rad/s at d = 0; other settings keep the same rotational energy
+  const F=(px,b)=>(b?'650 ':'')+px+'px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+  const T=(s,x,y,col,px,b,al)=>{ctx.fillStyle=col;ctx.font=F(px||22,b);ctx.textAlign=al||'left';ctx.fillText(s,x,y);};
+  const dot=(x,y,r,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();};
+  const alpha=(hex,a)=>{const h=hex.replace('#','');const n=parseInt(h.length===3?h.split('').map(c=>c+c).join(''):h,16);
+    return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';};
+  let th=-1.1,playing=true,visible=true,last=0;
+  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){playing=false;bP.textContent='Play';bP.setAttribute('aria-pressed','false');}
+  function draw(){
+    const C={fg:cssv('--fg'),mut:cssv('--muted'),line:cssv('--line'),bg:cssv('--bg'),p2:cssv('--panel2'),
+      frame:cssv('--frame'),cm:cssv('--s'),md:cssv('--wire')};
+    const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+    const d=+dS.value,md2=M*d*d,I=ICM+md2,w=W0*Math.sqrt(ICM/I);
+    /* left: the forearm turning about the axis */
+    const X=215,Y=300,S=380;                       // axis position, pixels per metre
+    const ux=Math.cos(th),uy=-Math.sin(th);        // from the axis toward the center of mass
+    const cx=X+ux*d*S,cy=Y+uy*d*S;                 // center of mass
+    const ax=cx-ux*LC*S,ay=cy-uy*LC*S;             // elbow end of the forearm
+    const bx=cx+ux*(L2-LC)*S,by=cy+uy*(L2-LC)*S;   // hand end
+    ctx.setLineDash([7,8]);ctx.strokeStyle=C.md;ctx.lineWidth=2.5;
+    if(d*S>3){ctx.beginPath();ctx.arc(X,Y,d*S,0,7);ctx.stroke();}
+    ctx.setLineDash([]);
+    ctx.lineCap='round';ctx.strokeStyle=C.frame;ctx.lineWidth=30;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+    ctx.strokeStyle=C.p2;ctx.lineWidth=22;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+    if(d*S>3){ctx.strokeStyle=C.md;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(cx,cy);ctx.stroke();
+      if(d*S>40)T('d',X+ux*d*S*0.3+uy*24-6,Y+uy*d*S*0.3-ux*24+8,C.md,24,true);}
+    /* arrow around the center of mass: the bar turns about its own center of mass at the same rate */
+    const r=36,a0=-th+0.6,a1=-th+0.6-4.2;
+    ctx.strokeStyle=C.cm;ctx.lineWidth=4;ctx.beginPath();ctx.arc(cx,cy,r,a0,a1,true);ctx.stroke();
+    const hx=cx+r*Math.cos(a1),hy=cy+r*Math.sin(a1),tx=Math.sin(a1),ty=-Math.cos(a1);
+    ctx.fillStyle=C.cm;ctx.beginPath();ctx.moveTo(hx+tx*13,hy+ty*13);ctx.lineTo(hx-ty*8,hy+tx*8);ctx.lineTo(hx+ty*8,hy-tx*8);ctx.closePath();ctx.fill();
+    dot(cx,cy,12,C.cm);dot(X,Y,11,C.fg);dot(X,Y,5,C.bg);
+    dot(24,26,9,C.fg);dot(24,26,4,C.bg);T('rotation axis',42,34,C.fg,22,true);
+    dot(24,60,9,C.cm);T('center of mass',42,68,C.cm,22,true);
+    ctx.setLineDash([6,6]);ctx.strokeStyle=C.md;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(13,94);ctx.lineTo(35,94);ctx.stroke();ctx.setLineDash([]);
+    T('path of the center of mass',42,102,C.md,22,true);
+    T('turning at '+w.toFixed(2)+' rad/s',14,H-44,C.fg,22,true);
+    T('same rotational energy at every d',14,H-14,C.mut,21);
+    /* right: the two terms */
+    const x0=470,x1=885;
+    T('I = '+I.toFixed(3)+' kg·m²',x0,34,C.fg,26,true);
+    T(ICM.toFixed(3)+' + '+md2.toFixed(3),x1,34,C.mut,23,false,'right');
+    const bw=x1-x0,sc=bw/0.26;
+    ctx.fillStyle=C.p2;ctx.fillRect(x0,48,bw,30);
+    ctx.fillStyle=C.cm;ctx.fillRect(x0,48,ICM*sc,30);
+    ctx.fillStyle=C.md;ctx.fillRect(x0+ICM*sc+2,48,Math.max(0,md2*sc-2),30);
+    const pc=Math.round(100*ICM/I);
+    ctx.fillStyle=C.cm;ctx.fillRect(x0,96,18,18);T('I₂ (about the center of mass): '+pc+'%',x0+28,112,C.fg,22);
+    ctx.fillStyle=C.md;ctx.fillRect(x0,128,18,18);T('m d² (added by the distance d): '+(100-pc)+'%',x0+28,144,C.fg,22);
+    /* curve of I against d */
+    const gx0=540,gx1=880,gy0=500,gy1=210,DM=0.26,IM=0.25;
+    const gx=v=>gx0+v/DM*(gx1-gx0),gy=v=>gy0-v/IM*(gy0-gy1);
+    T('I (kg·m²)',gx0-64,gy1-22,C.mut,21);
+    ctx.lineWidth=1.5;ctx.strokeStyle=C.line;
+    [0,0.1,0.2].forEach(v=>{ctx.beginPath();ctx.moveTo(gx0,gy(v));ctx.lineTo(gx1,gy(v));ctx.stroke();T(v.toFixed(1),gx0-12,gy(v)+8,C.mut,21,false,'right');});
+    [0,0.1,0.2].forEach(v=>T(v.toFixed(1),gx(v),gy0+30,C.mut,21,false,'center'));
+    T('d (m)',gx1,gy0+56,C.mut,21,false,'right');
+    ctx.setLineDash([3,6]);ctx.strokeStyle=C.mut;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx(LC),gy0);ctx.lineTo(gx(LC),gy1);ctx.stroke();ctx.setLineDash([]);
+    T('elbow',gx(LC)-8,gy1-8,C.mut,21,false,'right');
+    /* the part added by m d², shaded up to the present d */
+    ctx.fillStyle=alpha(C.md,0.22);ctx.beginPath();ctx.moveTo(gx(0),gy(ICM));
+    for(let v=0;v<=d+1e-9;v+=0.002)ctx.lineTo(gx(v),gy(ICM+M*v*v));
+    ctx.lineTo(gx(d),gy(ICM+M*d*d));ctx.lineTo(gx(d),gy(ICM));ctx.closePath();ctx.fill();
+    ctx.fillStyle=alpha(C.cm,0.18);ctx.fillRect(gx0,gy(ICM),gx(d)-gx0,gy0-gy(ICM));
+    ctx.setLineDash([8,6]);ctx.strokeStyle=C.cm;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(gx0,gy(ICM));ctx.lineTo(gx1,gy(ICM));ctx.stroke();ctx.setLineDash([]);
+    T('I₂ = 0.060',gx0+8,gy(ICM)+28,C.cm,21,true);
+    ctx.strokeStyle=C.md;ctx.lineWidth=4;ctx.beginPath();
+    for(let v=0;v<=DM+1e-9;v+=0.002){const x=gx(v),y=gy(ICM+M*v*v);v===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();
+    ctx.strokeStyle=C.md;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(gx(d),gy(ICM));ctx.lineTo(gx(d),gy(I));ctx.stroke();
+    dot(gx(d),gy(I),10,C.md);dot(gx(d),gy(I),4,C.bg);
+    dV.textContent=d.toFixed(3)+' m';
+  }
+  function say(){const d=+dS.value,md2=M*d*d,I=ICM+md2;
+    cap.textContent=d<0.0005
+      ?'The axis passes through the center of mass. The forearm only turns about its own center of mass, so I = I₂ = 0.060 kg·m², the smallest value.'
+      :'The axis is '+d.toFixed(3)+' m from the center of mass. The center of mass travels around a circle of that radius, which adds m d² = 2.81 × '+d.toFixed(3)+'² = '+md2.toFixed(3)+' kg·m². Total: I = '+I.toFixed(3)+' kg·m².';}
+  function frame(t){
+    const dt=Math.min(0.05,(t-last)/1000||0);last=t;
+    if(playing&&visible){const d=+dS.value;th+=W0*Math.sqrt(ICM/(ICM+M*d*d))*dt;draw();}
+    requestAnimationFrame(frame);}
+  dS.addEventListener('input',()=>{say();draw();});
+  document.getElementById('pax_cm').addEventListener('click',()=>{dS.value=0;say();draw();});
+  document.getElementById('pax_el').addEventListener('click',()=>{dS.value=0.257;say();draw();});
+  bP.addEventListener('click',()=>{playing=!playing;bP.textContent=playing?'Pause':'Play';bP.setAttribute('aria-pressed',playing?'true':'false');});
+  if('IntersectionObserver' in window)new IntersectionObserver(e=>{visible=e[0].isIntersecting;}).observe(cv);
+  new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  say();draw();requestAnimationFrame(frame);
+})();
 </script>
