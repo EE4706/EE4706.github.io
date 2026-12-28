@@ -260,30 +260,29 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
 .fp .fq{font-weight:700}
 </style>
 <div class="part" id="secfp"><h2>Section 2. From the problem to the fundamental problems</h2></div>
-<p><b>The real problem.</b> A person cannot take the companion arm by the hand and lead it. The arm holds each joint stiffly, and it has no model of its own weight.</p>
-<p><b>The fundamental problems.</b> A motor acts on its joint only through a torque. So the real problem is solved when four questions about torques are answered. For each one we say what is given, what is unknown, and what makes it hard.</p>
+<p>After Chapter 2 the arm can bring its hand to a point. It does this with position control: each motor holds its joint at the commanded angle. A person cannot take such an arm by the hand and lead it, because every joint resists when it is pushed.</p>
+<p>We want a different behaviour. Each motor should give exactly the torque that carries the weight of the arm, and no more. Then the arm stays where it is, and a light push with one finger moves it. A motor acts on its joint only through a torque. So this whole chapter is about computing torques. Four questions must be answered.</p>
 <div class="fp"><p class="fq">1. Which torques hold the arm at rest?</p>
-<p>The arm can only stay where a person leaves it when each motor gives exactly the torque that keeps its joint at rest.</p>
-<p><b>Given:</b> the configuration \((q_1, q_2)\), the masses of the links, and any force on the hand. <b>Unknown:</b> the torques \(\tau_1\) and \(\tau_2\). <b>Hard because:</b> the torque of a weight is the weight times its horizontal distance from the joint, and this distance changes with the configuration. The shoulder also carries the forearm.</p>
+<p>Hold a 1 kg bottle with your arm stretched out to the side. Your shoulder muscles work hard. Then bend your elbow and hold the bottle close to your body. This is much easier. The bottle has the same weight in both cases. The horizontal distance from the shoulder to the bottle is what changed. The torque of a weight about a joint is the weight times this horizontal distance.</p>
+<p>The robot arm is in the same situation. The torque that each motor must give to hold the arm depends on the configuration \((q_1, q_2)\). In this question we know the configuration, the masses of the links, and any force on the hand. We want the two torques \(\tau_1\) and \(\tau_2\). Two things make this harder than the bottle. The horizontal distances change whenever the arm moves. And the shoulder motor carries the upper arm and the forearm together.</p>
 <p>Answered in <a href="#part1">Section 4</a>, for a force on the hand, and in <a href="#part2">Section 5</a>, for the weight of the arm.</p></div>
 <div class="fp"><p class="fq">2. Which torques give a desired motion?</p>
-<p>The companion must also move its arm on its own, with the velocity and the acceleration that we choose.</p>
-<p><b>Given:</b> the desired \(q\), \(\dot{q}\) and \(\ddot{q}\) of both joints. <b>Unknown:</b> the torques. <b>Hard because:</b> the two joints are coupled. An acceleration of one joint needs a torque at the other joint too, and the joint velocities cause further torques.</p>
+<p>The companion must also move its arm by itself, for example to bring a glass to you. We choose the motion. This means that we choose the angle \(q\), the velocity \(\dot{q}\) and the acceleration \(\ddot{q}\) of each joint at each moment. We want the torques that produce exactly this motion.</p>
+<p>For an arm with one joint this is simple: a larger acceleration needs a larger torque. For two joints it is harder, because the two joints are coupled. Coupled means that the motion of one joint changes the torque that the other joint needs. When the shoulder accelerates, the elbow motor must give a torque too, or the forearm does not follow the upper arm. The velocities of the joints cause additional torques.</p>
 <p>Answered in <a href="#part2">Section 5</a>, which builds the equation of motion, in <a href="#part3">Section 6</a>, which uses it, and in <a href="#part4">Section 7</a>, which derives it for any arm.</p></div>
 <div class="fp"><p class="fq">3. Which motion follows from given torques?</p>
-<p>Before a torque goes to the real arm next to a person, we want to know what the arm will do.</p>
-<p><b>Given:</b> the torques, and the configuration and the velocities now. <b>Unknown:</b> the motion from now on. <b>Hard because:</b> the equation gives only the accelerations at one instant. The motion must be computed step by step in time, and every step has an error.</p>
+<p>This is the opposite question. We know the torques of the motors. We also know the configuration and the velocities of the arm at this moment. We want to know how the arm will move. We need this answer to test a controller in a simulation before the controller runs on the real arm next to a person.</p>
+<p>The equation of motion gives the accelerations of the joints at one moment only. To get the motion, a program computes the accelerations, moves the arm forward by a small time step, and repeats this many times. Every step has a small error, and the errors add up.</p>
 <p>Answered in <a href="#part5">Section 8</a>.</p></div>
 <div class="fp"><p class="fq">4. How good is our model of the real arm?</p>
-<p>All three answers use the masses, the lengths and the friction of the arm. A wrong number gives a wrong torque, and the arm sinks or rises.</p>
-<p><b>Given:</b> the maker's numbers, and the torques that the real arm reports. <b>Unknown:</b> how far the model is from the real arm, and which number to correct. <b>Hard because:</b> the torque that the arm reports also contains friction and a reading error. So the reported torque minus the computed torque is not only the error of the model.</p>
+<p>The first three answers are computed from numbers: the masses, the lengths and the friction of the arm. If one of these numbers is wrong, the computed torque is wrong. With too little torque the arm sinks. With too much torque the arm rises.</p>
+<p>To check the model, we compare the torque that we compute with the torque that the real arm reports. The difference between the two is not only the error of our model. The reported torque also contains the friction in the joint and the error of the measurement. So these parts must be separated before a number of the model is corrected.</p>
 <p>Answered in the builds of <a href="#part3">Section 6</a> and <a href="#part5">Section 8</a>, and in the milestone (<a href="#mile3">Section 9.4</a>). <a href="#part6">Section 9</a> extends all four answers to six joints.</p></div>
 
-<div class="part" id="part0"><h2>Section 3. Motivation: how a living body does it</h2><p>When you move your arm fast, one part of the arm pushes on the other parts. Your body deals with this all day long. So we look at it first. You do not need any formula for this section.</p></div>
+<div class="part" id="part0"><h2>Section 3. Motivation: how a living body does it</h2><p>The four questions of Section 2 are not only questions about robots. Your own arm has links, joints and weight, and your brain must send the right commands to the muscles. This section shows, with experiments on people, which problem the body must solve and how the body solves it. The section uses no formulas.</p></div>
 
 <h2 id="fwd_body"><span class="num">3.1</span> Interaction torques: how a living body deals with them</h2>
-<p>When one joint moves, it pushes on the other joints too. A robot arm must deal with this. So must your own arm, each time you reach for something. Let us see how the body does it.</p>
-<p>Try this with your own arm. Let it hang down loosely. Now pull your upper arm backward quickly. Keep your elbow loose. What does your elbow do?</p>
+<p>Try this with your own arm. Let it hang down loosely. Pull your upper arm backward quickly, and keep your elbow relaxed. Watch your elbow.</p>
 <div class="fig">
   <svg id="fwd_svg_swing" viewBox="0 0 900 430" role="img" aria-label="A loose hanging arm before and after a quick backward pull of the upper arm. Before, the arm hangs straight down. After, the upper arm points backward and the forearm has stayed behind, so the elbow is bent." style="width:100%;height:auto;display:block">
     <line x1="180.0" y1="90.0" x2="180.0" y2="220.0" stroke="var(--s)" stroke-width="15" stroke-linecap="round"/>
@@ -312,12 +311,14 @@ pre.code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-spac
     <polygon points="845.0,401.0 825.0,411.0 825.0,391.0" fill="var(--muted)"/>
     <text x="755" y="410" font-size="27" font-family="-apple-system,sans-serif" fill="var(--muted)" text-anchor="end">front</text>
   </svg>
-  <div class="cap">Left: the arm hangs loose. Right: the upper arm was pulled backward quickly. The forearm stayed behind, so the elbow bent.</div>
+  <div class="cap">Left: the arm hangs loosely. Right: the upper arm was pulled backward quickly. The forearm did not follow at once, so the elbow bent.</div>
 </div>
-<p>Your elbow bends. You did not bend it with your elbow muscles. The motion of your shoulder bent it.</p>
-<p>The picture shows why. The upper arm moves backward. The forearm is heavy, so it stays behind for a moment. The elbow connects the two parts. So a force acts across the elbow, and this force makes a <span class="k">torque</span> about the elbow axis. A torque at one joint that comes from the motion of another joint is called an <span class="k">interaction torque</span>.</p>
-<p>So here is our question. Does the nervous system deal with these torques? If it does, how?</p>
-<p>We mark each result below with one of two words. <b>Measured</b> means that people recorded it in an experiment. <b>Model</b> means that people calculated it, or that it is a proposed explanation.</p>
+<p>Your elbow bends. No elbow muscle pulled. The motion of the upper arm bent the elbow.</p>
+<p>The picture shows why. The upper arm moves backward, and it pulls the upper end of the forearm backward with it. This pull acts at the end of the forearm, not at its centre of mass. A force that acts away from the centre of mass of a body rotates the body. So the forearm rotates relative to the upper arm, and the elbow bends.</p>
+<p>To keep the elbow straight, the elbow muscles would have to give a <span class="k">torque</span> that stops this rotation. The torque that the motion of one joint causes at another joint is called an <span class="k">interaction torque</span>.</p>
+<p>Interaction torques act in every fast movement of an arm with more than one joint. When you reach quickly for a cup, your shoulder and your elbow move together, and each one causes a torque at the other. If nothing cancels these torques, the hand does not arrive where it should. A robot arm has the same torques, and its controller must cancel them. We first look at how the human body does it.</p>
+<p>The question of this section is the following. Does the nervous system wait until an interaction torque has disturbed the arm, and then correct the error? Or does it send a command to the muscles in advance, so that the muscles cancel the torque as it arises?</p>
+<p>Each result below is marked with one of two words. <b>Measured</b> means that researchers recorded the result in an experiment. <b>Model</b> means that researchers calculated the result, or that it is a proposed explanation.</p>
 
 <h3>The muscles act before the interaction torque arrives</h3>
 <p>Does the nervous system wait for an interaction torque and then react, or does it act in advance?</p>
